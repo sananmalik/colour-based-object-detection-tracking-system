@@ -92,11 +92,11 @@ def convert_colour_spaces(img_bgr: np.ndarray) -> dict:
 
 
 def hue_channel_visual(img_bgr: np.ndarray) -> np.ndarray:
-    """Display-friendly hue: every pixel at full S and V so only the hue shows."""
+    """Display-friendly hue: every pixel at full S and V so only the hue shows. Returns BGR."""
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
     hsv[:, :, 1] = 255
     hsv[:, :, 2] = 255
-    return cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
 
 # ===========================================================================

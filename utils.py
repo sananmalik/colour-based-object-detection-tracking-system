@@ -134,6 +134,10 @@ class ThreadedCapture:
         """True if the camera or file was opened."""
         return self.cap.isOpened()
 
+    def get(self, prop: int) -> float:
+        """Read a capture property (e.g. cv2.CAP_PROP_FPS), like cv2.VideoCapture.get."""
+        return self.cap.get(prop)
+
     @property
     def running(self) -> bool:
         """False once the camera stopped delivering frames."""

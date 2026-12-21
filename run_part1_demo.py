@@ -45,7 +45,7 @@ def fig_colour_spaces(img):
         if name == "RGB":
             axes[row, 0].imshow(data["image"])
         elif name == "HSV":
-            axes[row, 0].imshow(cp.hue_channel_visual(img))
+            axes[row, 0].imshow(bgr_to_rgb(cp.hue_channel_visual(img)))
         elif name == "Gray":
             axes[row, 0].imshow(data["image"], cmap="gray")
         else:  # LAB / YCrCb arrays shown as if RGB -> "false colour" view

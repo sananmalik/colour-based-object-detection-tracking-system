@@ -75,12 +75,22 @@ def _clutter_background(h, w, rng):
     return bg
 
 
+def jitter_colour(bgr: tuple, rng: np.random.Generator) -> tuple:
+    """Random variation of a colour, so the test does not only use the exact tuned colours:
+    hue +-4 (OpenCV units), saturation x 0.75-1.0, brightness x 0.8-1.0."""
+    h, s, v = cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2HSV)[0, 0].astype(int)
+    h = (h + int(rng.integers(-4, 5))) % 180
+    s = int(s * rng.uniform(0.75, 1.0))
+    v = int(v * rng.uniform(0.8, 1.0))
+    return tuple(int(c) for c in cv2.cvtColor(np.uint8([[[h, s, v]]]), cv2.COLOR_HSV2BGR)[0, 0])
+
+
 def make_scene(seed: int, width: int = 640, height: int = 480, n_objects: int | None = None,
                clutter: bool = False) -> tuple[np.ndarray, list[dict]]:
     """Random scene of coloured shapes. Returns (image, ground_truth_list).
 
     Each ground-truth item: {"bbox": (x, y, w, h), "colour": str, "shape": str}.
-    Objects get slight shading and hue jitter so they are not perfectly flat.
+    Every object gets its own random colour variation (jitter_colour) and vertical shading.
     """
     rng = np.random.default_rng(seed)
     if clutter:
@@ -112,9 +122,10 @@ def make_scene(seed: int, width: int = 640, height: int = 480, n_objects: int | 
         else:
             pts = np.array([[cx, cy - size], [cx - size, cy + size], [cx + size, cy + size]], np.int32)
             cv2.fillPoly(mask, [pts], 255)
-        # shading: brightness varies +-15 % from top to bottom of the object
+        # shading: brightness varies +-12 % from top to bottom of the object
         shade = np.linspace(1.12, 0.88, height)[:, None, None]
-        obj = np.clip(np.full_like(img, SCENE_COLOURS[colour], dtype=np.float32) * shade, 0, 255).astype(np.uint8)
+        obj = np.clip(np.full_like(img, jitter_colour(SCENE_COLOURS[colour], rng), dtype=np.float32) * shade,
+                      0, 255).astype(np.uint8)
         img[mask > 0] = obj[mask > 0]
         gt.append({"bbox": cv2.boundingRect(mask), "colour": colour, "shape": shape})
         placed.append((cx, cy, size))
@@ -153,11 +164,24 @@ CONDITIONS = {
 RGB_TOLERANCE = 60
 
 
+def range_centre_bgr(colour: str) -> tuple:
+    """Middle of the HSV range of a colour, converted to BGR.
+
+    The RGB baseline uses these instead of the exact colours drawn in the test
+    scenes, so it gets the same prior knowledge as the HSV detector (only the ranges).
+    """
+    (h_lo, s_lo, v_lo), (h_hi, _, _) = cd.COLOUR_RANGES[colour][0]
+    h = 0 if colour == "red" else (h_lo + h_hi) // 2  # red wraps around 0
+    hsv = np.uint8([[[h, (s_lo + 255) // 2, (v_lo + 255) // 2]]])
+    return tuple(int(c) for c in cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0, 0])
+
+
 def detect_rgb(img: np.ndarray) -> list[dict]:
     """BASELINE: threshold directly in RGB/BGR space - nominal colour +- tolerance."""
     dets = []
     blurred = cv2.GaussianBlur(img, (5, 5), 0)
-    for colour, bgr in SCENE_COLOURS.items():
+    for colour in SCENE_COLOURS:
+        bgr = range_centre_bgr(colour)
         lo = np.clip(np.array(bgr) - RGB_TOLERANCE, 0, 255).astype(np.uint8)
         hi = np.clip(np.array(bgr) + RGB_TOLERANCE, 0, 255).astype(np.uint8)
         mask = cd.clean_mask(cv2.inRange(blurred, lo, hi), 5)
@@ -754,7 +778,7 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
             lambda f: cd.detect_colours(f, adaptive=True, clutter_filter=True)),
     }
     if include_yolo:
-        from yolo_detection import FrameSkipper, export_onnx
+        from yolo_detection import DEFAULT_MODEL, FrameSkipper, export_onnx
         y640, y320 = get_yolo(640), get_yolo(320)
         tests.update({
             "YOLOv8n 640 (no colour)": loop(lambda f: y640.detect(f, with_colour=False)),
@@ -762,7 +786,7 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
             "YOLOv8n 320 + K-Means": loop(lambda f: y320.detect(f)),
         })
         try:  # IMPROVEMENT 9: same model through ONNX Runtime
-            onnx640 = get_yolo(640, export_onnx("yolov8n.pt", 640))
+            onnx640 = get_yolo(640, export_onnx(DEFAULT_MODEL, 640))
             tests["YOLOv8n 640 ONNX + K-Means"] = loop(lambda f: onnx640.detect(f))
         except Exception as e:  # onnx / onnxruntime not installed
             print(f"  ONNX test skipped: {e}")

@@ -127,7 +127,8 @@ def fig_tracking():
         out, _ = cd.process_frame(frame, tracker)
         if writer is None:
             h, w = out.shape[:2]
-            writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (w, h))
+            fps_out = cap.get(cv2.CAP_PROP_FPS) or 25  # keep the source speed
+            writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_out, (w, h))
         writer.write(out)
         if i in (30, 90, 149):
             snapshots.append((out, f"Frame {i}"))

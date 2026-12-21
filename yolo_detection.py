@@ -36,7 +36,7 @@ import numpy as np
 
 from utils import DRAW_COLOURS, PROJECT_ROOT, FPSCounter, ThreadedCapture, bgr_to_colour_name, load_image
 
-DEFAULT_MODEL = "yolov8n.pt"
+DEFAULT_MODEL = str(PROJECT_ROOT / "yolov8n.pt")  # absolute, so it works from any folder
 CUSTOM_MODEL = PROJECT_ROOT / "models" / "yolov8n_shapes.pt"   # from train_custom_yolo.py
 MODELS = {"YOLOv8n (COCO, 80 classes)": DEFAULT_MODEL, "YOLOv8n fine-tuned on shapes": str(CUSTOM_MODEL)}
 
@@ -89,7 +89,7 @@ def kmeans_opencv(pixels: np.ndarray, k: int = 3) -> tuple[np.ndarray, np.ndarra
 
 def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = 3, inner: float = 0.6, sample_size: int = 40,
                     prefer_chromatic: bool = True, method: str = "numpy", naming: str = "hsv") -> dict:
-    """Dominant colour of the region inside bbox.
+    """Dominant colour of the region inside bbox (K-Means on the CIELAB pixels).
 
     - inner      : keep only the central `inner` fraction of the box, because
                    box corners usually contain background.
@@ -108,14 +108,20 @@ def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = 3, inner: float =
     if crop.size == 0:
         return {"name": "unknown", "bgr": (128, 128, 128), "share": 0.0, "palette": []}
     crop = cv2.resize(crop, (sample_size, sample_size), interpolation=cv2.INTER_AREA)
-    pixels = crop.reshape(-1, 3).astype(np.float32)
+    # Cluster in CIELAB, not BGR: in LAB, equal distances look like equal colour
+    # differences, so a shaded and a lit part of the same red surface end up in
+    # one cluster instead of being split by brightness.
+    lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB)
+    pixels = lab.reshape(-1, 3).astype(np.float32)
 
     cluster = kmeans_numpy if method == "numpy" else kmeans_opencv
     centres, _, counts = cluster(pixels, k)
+    # back to BGR for drawing and naming
+    centres_bgr = cv2.cvtColor(np.clip(centres, 0, 255).astype(np.uint8)[None], cv2.COLOR_LAB2BGR)[0]
     order = np.argsort(-counts)
     total = counts.sum()
-    palette = [{"bgr": tuple(int(c) for c in centres[i]), "share": counts[i] / total,
-                "name": bgr_to_colour_name(centres[i], naming)} for i in order if counts[i] > 0]
+    palette = [{"bgr": tuple(int(c) for c in centres_bgr[i]), "share": counts[i] / total,
+                "name": bgr_to_colour_name(centres_bgr[i], naming)} for i in order if counts[i] > 0]
 
     best = palette[0]
     if prefer_chromatic and best["name"] in ("white", "gray", "black"):
@@ -344,7 +350,7 @@ if __name__ == "__main__":
     ap.add_argument("--every", type=int, default=1, help="run YOLO on every N-th video frame")
     ap.add_argument("--bytetrack", action="store_true", help="track objects with ByteTrack")
     ap.add_argument("--naming", choices=["hsv", "lab"], default="hsv", help="colour naming method")
-    ap.add_argument("--out", default="outputs/yolo_result.jpg")
+    ap.add_argument("--out", default=str(PROJECT_ROOT / "outputs" / "yolo_result.jpg"))
     args = ap.parse_args()
     if args.video is not None:
         run_video(int(args.video) if args.video.isdigit() else args.video, args.only, args.conf,

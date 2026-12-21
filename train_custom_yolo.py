@@ -94,7 +94,7 @@ def train(epochs: int = 25, imgsz: int = 416, n_train: int = 400, n_val: int = 8
 
     yaml = build_dataset(n_train, n_val)
     print(f"Dataset written to {DATA_DIR} ({n_train} train, {n_val} val images)")
-    model = YOLO("yolov8n.pt")  # transfer learning: start from COCO weights
+    model = YOLO(str(PROJECT_ROOT / "yolov8n.pt"))  # transfer learning: start from COCO weights
     model.train(data=str(yaml), epochs=epochs, imgsz=imgsz, batch=16, device="cpu", workers=2,
                 project=str(PROJECT_ROOT / "runs"), name="shapes", exist_ok=True, plots=False,
                 patience=10, seed=0, verbose=False)

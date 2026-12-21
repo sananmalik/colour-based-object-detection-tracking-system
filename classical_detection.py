@@ -153,9 +153,11 @@ def classify_shape(contour: np.ndarray) -> str:
     if n == 3:
         return "triangle"
     if n == 4:
-        x, y, w, h = cv2.boundingRect(approx)
-        ar = w / float(h)
-        return "square" if 0.85 <= ar <= 1.15 else "rectangle"
+        # minAreaRect gives the real side lengths even when the shape is rotated
+        # (boundingRect would make a 45-degree rotated rectangle look square)
+        (_, _), (w, h), _ = cv2.minAreaRect(approx)
+        ar = max(w, h) / max(min(w, h), 1e-6)
+        return "square" if ar <= 1.15 else "rectangle"
     if n == 5 and circularity < 0.85:
         return "pentagon"
     if circularity > 0.80:
@@ -281,7 +283,7 @@ def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min:
       detections : list of dicts (find_objects fields + "colour" + "label")
       masks      : {colour: cleaned binary mask}  (for visualisation)
     """
-    colours = colours or list(COLOUR_RANGES)
+    colours = list(COLOUR_RANGES) if colours is None else colours
     hsv = preprocess(img_bgr, blur_ksize)
     if adaptive:
         s_min, v_min = adaptive_sv(hsv)
@@ -528,7 +530,8 @@ def run_live_tracking(source: int | str = 0, colours: list[str] | None = None, s
         if save_path:
             if writer is None:
                 h, w = out.shape[:2]
-                writer = cv2.VideoWriter(save_path, cv2.VideoWriter_fourcc(*"mp4v"), 25, (w, h))
+                fps_out = cap.get(cv2.CAP_PROP_FPS) or 25  # keep the source speed
+                writer = cv2.VideoWriter(save_path, cv2.VideoWriter_fourcc(*"mp4v"), fps_out, (w, h))
             writer.write(out)
         cv2.imshow("Colour tracking (q = quit, c = clear trails)", out)
         key = cv2.waitKey(1) & 0xFF
