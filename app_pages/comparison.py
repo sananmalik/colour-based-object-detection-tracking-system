@@ -59,7 +59,7 @@ def counts_fig(acc: pd.DataFrame) -> go.Figure:
 def fps_fig(fps: pd.DataFrame) -> go.Figure:
     """Horizontal bar chart of frames per second on the CPU."""
     fps = fps.sort_values("fps")
-    colours = [METHOD_COLOURS["YOLOv8n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
+    colours = [METHOD_COLOURS["YOLO11n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
                for m in fps["method"]]
     err = fps["fps"] * fps["ms_std"] / fps["ms_per_frame"] if "ms_std" in fps else None
     fig = go.Figure(go.Bar(x=fps["fps"], y=fps["method"], orientation="h", marker_color=colours,
@@ -97,7 +97,7 @@ def robustness_fig(real: pd.DataFrame) -> go.Figure:
 def tracking_fig(trk: pd.DataFrame) -> go.Figure:
     """MOTA of each tracker, labelled with the number of identity switches."""
     trk = trk.iloc[::-1]
-    colours = [METHOD_COLOURS["YOLOv8n fine-tuned"] if m.startswith("YOLO") else METHOD_COLOURS["HSV improved"]
+    colours = [METHOD_COLOURS["YOLO11n fine-tuned"] if m.startswith("YOLO") else METHOD_COLOURS["HSV improved"]
                for m in trk["method"]]
     fig = go.Figure(go.Bar(x=trk["MOTA"], y=trk["method"], orientation="h", marker_color=colours,
                            text=[f"{v:.2f} | {int(s)} ID switches" for v, s in zip(trk["MOTA"], trk["ID switches"])],
@@ -115,7 +115,7 @@ def tracking_fig(trk: pd.DataFrame) -> go.Figure:
 def render(inp: dict) -> None:
     """Comparison page: current image, lighting test and the saved evaluation results."""
     img = inp["img"]
-    ui.page_header("Comparison", "Classical DIP and YOLOv8 on the current image, under simulated lighting, and in "
+    ui.page_header("Comparison", "Classical DIP and YOLO11 on the current image, under simulated lighting, and in "
                                  "the full evaluation.")
     tabs = st.tabs(["Current image", "Accuracy", "Error analysis", "Tracking, speed and real photos",
                     "Noise, counting and timing", "Limitations"])
@@ -134,17 +134,17 @@ def render(inp: dict) -> None:
         with c2:
             try:
                 ydet = get_yolo(640, 0.35) if yolo_available() else None
-            except Exception as e:  # e.g. yolov8n.pt missing and no internet to download it
+            except Exception as e:  # e.g. yolo11n.pt missing and no internet to download it
                 ydet = None
-                st.error(f"YOLOv8 could not be loaded: {e}")
+                st.error(f"YOLO11 could not be loaded: {e}")
             if ydet is not None:
-                with st.spinner("Running YOLOv8 detection"):
+                with st.spinner("Running YOLO11 detection"):
                     yd, y_ms, _ = yolo_detect_cached(img, 640, 0.35)
-                ui.image_card(ui.draw_boxes(img, ui.yolo_items(yd)), "YOLOv8", "YOLOv8n with K-Means colour")
+                ui.image_card(ui.draw_boxes(img, ui.yolo_items(yd)), "YOLO11", "YOLO11n with K-Means colour")
                 ui.metric_row([("Objects", len(yd)), ("Time", f"{y_ms:.1f}", "ms"),
                                ("FPS", f"{1000 / max(y_ms, 1e-3):.0f}")])
             else:
-                ui.info_card("YOLOv8", "Install ultralytics to include YOLOv8 in the comparison.")
+                ui.info_card("YOLO11", "Install ultralytics to include YOLO11 in the comparison.")
 
         ui.section_header("Lighting test on the current image", "Number of objects each method detects under every "
                                                                 "simulated condition. A stable count indicates "
@@ -159,7 +159,7 @@ def render(inp: dict) -> None:
                          "HSV improved": len(cd.detect_colours(im, min_area=800, adaptive=True,
                                                                clutter_filter=True)[0])}
                     if ydet is not None:
-                        r["YOLOv8n + K-Means"] = len(yolo_detect_cached(im, 640, 0.35)[0])
+                        r["YOLO11n + K-Means"] = len(yolo_detect_cached(im, 640, 0.35)[0])
                     rows.append(r)
                     previews.append((cond, im))
             df = pd.DataFrame(rows)

@@ -31,7 +31,7 @@ def render(inp: dict) -> None:
         {"Library": "OpenCV", "Version": versions["cv2"], "Used for": "Image processing and classical detection"},
         {"Library": "NumPy", "Version": versions["numpy"], "Used for": "Arrays and from-scratch implementations"},
         {"Library": "Ultralytics", "Version": versions["ultralytics"],
-         "Used for": "YOLOv8n detection, fine-tuning and ByteTrack"},
+         "Used for": "YOLO11n detection, fine-tuning and ByteTrack"},
         {"Library": "ONNX Runtime", "Version": versions["onnxruntime"], "Used for": "Optional faster CPU inference"},
         {"Library": "lap", "Version": versions["lap"], "Used for": "Hungarian assignment in the Kalman tracker"},
         {"Library": "Streamlit", "Version": versions["streamlit"], "Used for": "User interface"},

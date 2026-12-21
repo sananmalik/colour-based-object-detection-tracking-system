@@ -4,31 +4,31 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 
 ## Table 1: F1 score by condition
 
-| condition | RGB threshold | HSV threshold | HSV + enhancement | HSV improved | YOLOv8n + K-Means | YOLOv8n fine-tuned |
+| condition | RGB threshold | HSV threshold | HSV + enhancement | HSV improved | YOLO11n + K-Means | YOLO11n fine-tuned |
 |---|---|---|---|---|---|---|
-| normal | 0.82 +- 0.01 | 1.00 +- 0.00 | 1.00 +- 0.00 | 0.97 +- 0.01 | 0.11 +- 0.01 | 1.00 +- 0.00 |
-| low light | 0.00 +- 0.00 | 0.32 +- 0.01 | 0.68 +- 0.01 | 1.00 +- 0.00 | 0.01 +- 0.01 | 0.56 +- 0.02 |
-| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.14 +- 0.01 | 0.82 +- 0.02 |
-| shadow | 0.37 +- 0.03 | 0.96 +- 0.01 | 0.95 +- 0.01 | 0.97 +- 0.01 | 0.09 +- 0.01 | 0.94 +- 0.01 |
-| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.04 +- 0.01 | 0.70 +- 0.05 |
-| noise | 0.83 +- 0.01 | 1.00 +- 0.00 | 0.88 +- 0.01 | 0.96 +- 0.01 | 0.00 +- 0.01 | 0.97 +- 0.02 |
-| cluttered background | 0.30 +- 0.01 | 0.36 +- 0.01 | 0.34 +- 0.00 | 0.67 +- 0.02 | 0.11 +- 0.02 | 1.00 +- 0.00 |
+| normal | 0.82 +- 0.01 | 1.00 +- 0.00 | 1.00 +- 0.00 | 0.97 +- 0.01 | 0.56 +- 0.02 | 1.00 +- 0.00 |
+| low light | 0.00 +- 0.00 | 0.32 +- 0.01 | 0.68 +- 0.01 | 1.00 +- 0.00 | 0.04 +- 0.02 | 0.57 +- 0.02 |
+| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.45 +- 0.02 | 0.82 +- 0.02 |
+| shadow | 0.37 +- 0.03 | 0.96 +- 0.01 | 0.95 +- 0.01 | 0.97 +- 0.01 | 0.49 +- 0.03 | 0.94 +- 0.01 |
+| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.26 +- 0.00 | 0.70 +- 0.05 |
+| noise | 0.83 +- 0.01 | 1.00 +- 0.00 | 0.88 +- 0.01 | 0.96 +- 0.01 | 0.03 +- 0.01 | 0.97 +- 0.01 |
+| cluttered background | 0.30 +- 0.01 | 0.36 +- 0.01 | 0.34 +- 0.00 | 0.67 +- 0.02 | 0.01 +- 0.00 | 1.00 +- 0.00 |
 
 ## Table 2: Speed (CPU, 640x480, mean of 5 timings)
 
 | method | ms_per_frame | ms_std | fps |
 |---|---|---|---|
-| Classical: 1 colour | 2.1 | 0.0 | 476.5 |
-| Classical: 6 colours | 4.9 | 0.1 | 203.2 |
-| Classical: 6 colours + tracking + drawing | 6.6 | 0.1 | 152.2 |
-| Classical: + Kalman tracking + drawing | 6.8 | 0.0 | 147.3 |
-| Classical: + enhancement | 16.0 | 0.4 | 62.4 |
-| Classical: improved (adaptive + clutter filter) | 9.2 | 0.3 | 109.2 |
-| YOLOv8n 640 (no colour) | 30.8 | 1.0 | 32.5 |
-| YOLOv8n 640 + K-Means | 32.4 | 0.4 | 30.8 |
-| YOLOv8n 320 + K-Means | 15.0 | 0.4 | 66.5 |
-| YOLOv8n 640 ONNX + K-Means | 40.9 | 3.0 | 24.4 |
-| YOLOv8n 640 + K-Means, every 2nd frame | 21.7 | 0.9 | 46.1 |
+| Classical: 1 colour | 2.5 | 0.1 | 400.0 |
+| Classical: 6 colours | 6.6 | 0.6 | 152.4 |
+| Classical: 6 colours + tracking + drawing | 7.0 | 0.6 | 143.2 |
+| Classical: + Kalman tracking + drawing | 7.6 | 0.3 | 131.6 |
+| Classical: + enhancement | 21.3 | 3.7 | 47.1 |
+| Classical: improved (adaptive + clutter filter) | 10.8 | 2.0 | 92.3 |
+| YOLO11n 640 (no colour) | 37.9 | 1.4 | 26.4 |
+| YOLO11n 640 + K-Means | 40.2 | 2.2 | 24.9 |
+| YOLO11n 320 + K-Means | 15.1 | 1.7 | 66.4 |
+| YOLO11n 640 ONNX + K-Means | 47.5 | 2.1 | 21.0 |
+| YOLO11n 640 + K-Means, every 2nd frame | 25.2 | 2.2 | 39.7 |
 
 ## Table 3: Full accuracy details
 
@@ -38,44 +38,44 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | normal | HSV threshold | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
 | normal | HSV + enhancement | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
 | normal | HSV improved | 1.00 | 0.95 | 0.97 | 0.01 | 1.00 |
-| normal | YOLOv8n + K-Means | 1.00 | 0.06 | 0.11 | 0.01 | - |
-| normal | YOLOv8n fine-tuned | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
+| normal | YOLO11n + K-Means | 0.98 | 0.39 | 0.56 | 0.02 | - |
+| normal | YOLO11n fine-tuned | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
 | low light | RGB threshold | 0.00 | 0.00 | 0.00 | 0.00 | - |
 | low light | HSV threshold | 0.92 | 0.20 | 0.32 | 0.01 | 0.79 |
 | low light | HSV + enhancement | 0.93 | 0.54 | 0.68 | 0.01 | 0.68 |
 | low light | HSV improved | 1.00 | 0.99 | 1.00 | 0.00 | 0.98 |
-| low light | YOLOv8n + K-Means | 0.56 | 0.00 | 0.01 | 0.01 | - |
-| low light | YOLOv8n fine-tuned | 0.56 | 0.56 | 0.56 | 0.02 | 1.00 |
+| low light | YOLO11n + K-Means | 0.43 | 0.02 | 0.04 | 0.02 | - |
+| low light | YOLO11n fine-tuned | 0.57 | 0.57 | 0.57 | 0.02 | 1.00 |
 | bright light | RGB threshold | 0.00 | 0.00 | 0.00 | 0.00 | - |
 | bright light | HSV threshold | 0.86 | 0.85 | 0.86 | 0.02 | 0.99 |
 | bright light | HSV + enhancement | 0.84 | 0.84 | 0.84 | 0.01 | 0.99 |
 | bright light | HSV improved | 0.86 | 0.86 | 0.86 | 0.01 | 0.99 |
-| bright light | YOLOv8n + K-Means | 0.74 | 0.07 | 0.14 | 0.01 | - |
-| bright light | YOLOv8n fine-tuned | 0.82 | 0.82 | 0.82 | 0.02 | 1.00 |
+| bright light | YOLO11n + K-Means | 0.79 | 0.32 | 0.45 | 0.02 | - |
+| bright light | YOLO11n fine-tuned | 0.82 | 0.82 | 0.82 | 0.02 | 1.00 |
 | shadow | RGB threshold | 0.30 | 0.48 | 0.37 | 0.03 | 0.94 |
 | shadow | HSV threshold | 0.98 | 0.93 | 0.96 | 0.01 | 0.98 |
 | shadow | HSV + enhancement | 0.97 | 0.93 | 0.95 | 0.01 | 0.96 |
 | shadow | HSV improved | 1.00 | 0.94 | 0.97 | 0.01 | 1.00 |
-| shadow | YOLOv8n + K-Means | 0.91 | 0.04 | 0.09 | 0.01 | - |
-| shadow | YOLOv8n fine-tuned | 0.94 | 0.94 | 0.94 | 0.01 | 1.00 |
+| shadow | YOLO11n + K-Means | 0.92 | 0.33 | 0.49 | 0.03 | - |
+| shadow | YOLO11n fine-tuned | 0.94 | 0.94 | 0.94 | 0.01 | 1.00 |
 | colour cast | RGB threshold | 0.67 | 0.54 | 0.60 | 0.03 | 0.98 |
 | colour cast | HSV threshold | 0.70 | 0.65 | 0.68 | 0.04 | 0.99 |
 | colour cast | HSV + enhancement | 0.95 | 0.96 | 0.96 | 0.01 | 1.00 |
 | colour cast | HSV improved | 0.69 | 0.58 | 0.63 | 0.02 | 1.00 |
-| colour cast | YOLOv8n + K-Means | 0.86 | 0.02 | 0.04 | 0.01 | - |
-| colour cast | YOLOv8n fine-tuned | 0.70 | 0.70 | 0.70 | 0.05 | 1.00 |
+| colour cast | YOLO11n + K-Means | 0.71 | 0.16 | 0.26 | 0.00 | - |
+| colour cast | YOLO11n fine-tuned | 0.70 | 0.70 | 0.70 | 0.05 | 1.00 |
 | noise | RGB threshold | 0.75 | 0.94 | 0.83 | 0.01 | 0.96 |
 | noise | HSV threshold | 1.00 | 1.00 | 1.00 | 0.00 | 0.96 |
 | noise | HSV + enhancement | 0.88 | 0.88 | 0.88 | 0.01 | 0.90 |
 | noise | HSV improved | 1.00 | 0.92 | 0.96 | 0.01 | 0.97 |
-| noise | YOLOv8n + K-Means | 0.33 | 0.00 | 0.00 | 0.01 | - |
-| noise | YOLOv8n fine-tuned | 0.97 | 0.97 | 0.97 | 0.02 | 1.00 |
+| noise | YOLO11n + K-Means | 1.00 | 0.01 | 0.03 | 0.01 | - |
+| noise | YOLO11n fine-tuned | 0.97 | 0.97 | 0.97 | 0.01 | 1.00 |
 | cluttered background | RGB threshold | 0.19 | 0.73 | 0.30 | 0.01 | 0.61 |
 | cluttered background | HSV threshold | 0.23 | 0.81 | 0.36 | 0.01 | 0.69 |
 | cluttered background | HSV + enhancement | 0.21 | 0.81 | 0.34 | 0.00 | 0.66 |
 | cluttered background | HSV improved | 0.64 | 0.71 | 0.67 | 0.02 | 0.61 |
-| cluttered background | YOLOv8n + K-Means | 1.00 | 0.06 | 0.11 | 0.02 | - |
-| cluttered background | YOLOv8n fine-tuned | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
+| cluttered background | YOLO11n + K-Means | 0.61 | 0.00 | 0.01 | 0.00 | - |
+| cluttered background | YOLO11n fine-tuned | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 |
 
 ## Table 4: Ablation study (F1, one run)
 
@@ -107,13 +107,13 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 
 | method | MOTA | ID switches | missed | false positives | ground-truth objects | fps |
 |---|---|---|---|---|---|---|
-| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 237.89 |
-| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 261.03 |
-| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 466.86 |
-| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 707.78 |
-| YOLOv8n fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 3150 | 39.17 |
-| YOLOv8n fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 3150 | 40.90 |
-| YOLOv8n fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 3150 | 80.82 |
+| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 227.46 |
+| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 209.28 |
+| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 422.93 |
+| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 467.89 |
+| YOLO11n fine-tuned + ByteTrack | 0.85 | 36 | 390 | 34 | 3150 | 28.34 |
+| YOLO11n fine-tuned + Kalman | 0.87 | 28 | 351 | 41 | 3150 | 31.15 |
+| YOLO11n fine-tuned + Kalman, every 2nd | 0.88 | 29 | 258 | 102 | 3150 | 58.51 |
 
 ## Table 7: Hand-labelled real photos (IoU >= 0.5 and correct colour)
 
@@ -122,8 +122,8 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | HSV threshold | 1 | 7 | 0.67 | 0.57 | 0.62 | 0.57 | 0.73 |
 | HSV + enhancement | 1 | 7 | 0.29 | 0.29 | 0.29 | 0.29 | 0.80 |
 | HSV adaptive | 1 | 7 | 0.43 | 0.43 | 0.43 | 0.43 | 0.71 |
-| YOLOv8n + K-Means | 1 | 7 | 1.00 | 0.29 | 0.44 | 0.29 | 0.95 |
-| YOLOv8n + K-Means (LAB naming) | 1 | 7 | 0.50 | 0.14 | 0.22 | 0.29 | 0.95 |
+| YOLO11n + K-Means | 1 | 7 | 0.75 | 0.43 | 0.55 | 0.57 | 0.89 |
+| YOLO11n + K-Means (LAB naming) | 1 | 7 | 0.50 | 0.29 | 0.36 | 0.57 | 0.89 |
 
 ## Table 8: Robustness on real photos (bus.jpg, zidane.jpg, fruits.jpg)
 
@@ -132,28 +132,28 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | low light | HSV threshold | 19 | 0 | - |
 | low light | HSV + enhancement | 12 | 8 | 100 |
 | low light | HSV adaptive | 28 | 54 | 100 |
-| low light | YOLOv8n + K-Means | 8 | 88 | 43 |
-| low light | YOLOv8n + K-Means (LAB naming) | 8 | 88 | 57 |
+| low light | YOLO11n + K-Means | 12 | 67 | 50 |
+| low light | YOLO11n + K-Means (LAB naming) | 12 | 67 | 62 |
 | bright light | HSV threshold | 19 | 42 | 100 |
 | bright light | HSV + enhancement | 12 | 67 | 88 |
 | bright light | HSV adaptive | 28 | 68 | 100 |
-| bright light | YOLOv8n + K-Means | 8 | 100 | 38 |
-| bright light | YOLOv8n + K-Means (LAB naming) | 8 | 100 | 38 |
+| bright light | YOLO11n + K-Means | 12 | 92 | 36 |
+| bright light | YOLO11n + K-Means (LAB naming) | 12 | 92 | 27 |
 | shadow | HSV threshold | 19 | 89 | 100 |
 | shadow | HSV + enhancement | 12 | 92 | 100 |
 | shadow | HSV adaptive | 28 | 93 | 100 |
-| shadow | YOLOv8n + K-Means | 8 | 88 | 100 |
-| shadow | YOLOv8n + K-Means (LAB naming) | 8 | 88 | 71 |
+| shadow | YOLO11n + K-Means | 12 | 100 | 92 |
+| shadow | YOLO11n + K-Means (LAB naming) | 12 | 100 | 75 |
 | colour cast | HSV threshold | 19 | 21 | 100 |
 | colour cast | HSV + enhancement | 12 | 92 | 100 |
 | colour cast | HSV adaptive | 28 | 14 | 75 |
-| colour cast | YOLOv8n + K-Means | 8 | 88 | 71 |
-| colour cast | YOLOv8n + K-Means (LAB naming) | 8 | 88 | 71 |
+| colour cast | YOLO11n + K-Means | 12 | 100 | 42 |
+| colour cast | YOLO11n + K-Means (LAB naming) | 12 | 100 | 50 |
 | noise | HSV threshold | 19 | 58 | 100 |
 | noise | HSV + enhancement | 12 | 58 | 100 |
 | noise | HSV adaptive | 28 | 57 | 100 |
-| noise | YOLOv8n + K-Means | 8 | 62 | 60 |
-| noise | YOLOv8n + K-Means (LAB naming) | 8 | 62 | 60 |
+| noise | YOLO11n + K-Means | 12 | 58 | 71 |
+| noise | YOLO11n + K-Means (LAB naming) | 12 | 58 | 57 |
 
 ## Table 9: Noise robustness - F1 with each filter applied before detection
 
@@ -193,27 +193,48 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | Kalman, detect every 2nd frame | 50 % | 28 | 21 | 7 | 25 |
 | Kalman, detect every 3rd frame | 25 % | 25 | 23 | 4 | 16 |
 | Kalman, detect every 3rd frame | 50 % | 28 | 18 | 10 | 36 |
-| YOLOv8n fine-tuned + ByteTrack | 25 % | 25 | 19 | 6 | 24 |
-| YOLOv8n fine-tuned + ByteTrack | 50 % | 28 | 6 | 22 | 79 |
-| YOLOv8n fine-tuned + Kalman | 25 % | 25 | 20 | 5 | 20 |
-| YOLOv8n fine-tuned + Kalman | 50 % | 28 | 5 | 23 | 82 |
-| YOLOv8n fine-tuned + Kalman, every 2nd | 25 % | 25 | 21 | 4 | 16 |
-| YOLOv8n fine-tuned + Kalman, every 2nd | 50 % | 28 | 14 | 14 | 50 |
+| YOLO11n fine-tuned + ByteTrack | 25 % | 25 | 22 | 3 | 12 |
+| YOLO11n fine-tuned + ByteTrack | 50 % | 28 | 2 | 26 | 93 |
+| YOLO11n fine-tuned + Kalman | 25 % | 25 | 22 | 3 | 12 |
+| YOLO11n fine-tuned + Kalman | 50 % | 28 | 9 | 19 | 68 |
+| YOLO11n fine-tuned + Kalman, every 2nd | 25 % | 25 | 22 | 3 | 12 |
+| YOLO11n fine-tuned + Kalman, every 2nd | 50 % | 28 | 15 | 13 | 46 |
 
 ## Table 12: Time per pipeline stage (ms per 640x480 image)
 
 | pipeline | stage | ms |
 |---|---|---|
-| Classical (6 colours) | Blur + HSV conversion | 1.30 |
+| Classical (6 colours) | Blur + HSV conversion | 0.94 |
 | Classical (6 colours) | Thresholding | 1.74 |
-| Classical (6 colours) | Morphology | 2.12 |
+| Classical (6 colours) | Morphology | 2.17 |
 | Classical (6 colours) | Contours + shape | 0.45 |
-| Classical improved | Blur + HSV conversion | 2.49 |
-| Classical improved | Thresholding | 1.73 |
-| Classical improved | Morphology | 2.13 |
-| Classical improved | Contours + shape | 0.47 |
-| Classical improved | Clutter filter | 2.53 |
-| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 0.86 |
-| YOLOv8n 640 + K-Means | Network (inference) | 28.53 |
-| YOLOv8n 640 + K-Means | Post-processing (NMS) | 0.58 |
-| YOLOv8n 640 + K-Means | K-Means colour | 0.97 |
+| Classical improved | Blur + HSV conversion | 2.54 |
+| Classical improved | Thresholding | 1.87 |
+| Classical improved | Morphology | 2.35 |
+| Classical improved | Contours + shape | 0.48 |
+| Classical improved | Clutter filter | 2.75 |
+| YOLO11n 640 + K-Means | Pre-processing (resize, normalise) | 1.08 |
+| YOLO11n 640 + K-Means | Network (inference) | 43.79 |
+| YOLO11n 640 + K-Means | Post-processing (NMS) | 1.03 |
+| YOLO11n 640 + K-Means | K-Means colour | 5.57 |
+
+## Table 13: Model upgrade - YOLOv8n vs YOLO11n, F1 by condition (one run)
+
+| condition | YOLOv8n (COCO) | YOLO11n (COCO) | YOLOv8n fine-tuned | YOLO11n fine-tuned |
+|---|---|---|---|---|
+| normal | 0.12 | 0.55 | 1.00 | 1.00 |
+| low light | 0.01 | 0.04 | 0.55 | 0.55 |
+| bright light | 0.13 | 0.44 | 0.81 | 0.81 |
+| shadow | 0.09 | 0.46 | 0.93 | 0.93 |
+| colour cast | 0.03 | 0.26 | 0.74 | 0.74 |
+| noise | 0.00 | 0.03 | 0.98 | 0.98 |
+| cluttered background | 0.13 | 0.01 | 1.00 | 1.00 |
+
+## Table 14: Model upgrade - size, speed, mean F1 and objects found on the real photos
+
+| model | parameters_M | input_px | ms_per_frame | fps | mean_f1 | real_photo_objects |
+|---|---|---|---|---|---|---|
+| YOLOv8n (COCO) | 3.16 | 640 | 43.31 | 23.09 | 0.07 | 8.00 |
+| YOLO11n (COCO) | 2.62 | 640 | 43.01 | 23.25 | 0.25 | 12.00 |
+| YOLOv8n fine-tuned | 3.14 | 416 | 41.15 | 24.30 | 0.86 | - |
+| YOLO11n fine-tuned | 2.61 | 416 | 37.36 | 26.77 | 0.86 | - |

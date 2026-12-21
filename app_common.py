@@ -45,7 +45,7 @@ PAGES = ["Home", "Colour Spaces", "Enhancement", "Colour Detection", "YOLO Detec
 
 METHOD_COLOURS = {"RGB threshold": ui.SERIES[0], "HSV threshold": ui.SERIES[1],
                   "HSV + enhancement": ui.SERIES[2], "HSV improved": ui.SERIES[3],
-                  "YOLOv8n + K-Means": ui.SERIES[4], "YOLOv8n fine-tuned": ui.SERIES[5]}
+                  "YOLO11n + K-Means": ui.SERIES[4], "YOLO11n fine-tuned": ui.SERIES[5]}
 
 
 ALGORITHMS = [
@@ -69,8 +69,8 @@ ALGORITHMS = [
     ("Kalman filter tracking with Hungarian assignment", "Colour Detection", "OpenCV and lap"),
     ("K-Means clustering", "YOLO Detection", "NumPy (from scratch)"),
     ("Colour naming in CIELAB", "YOLO Detection", "OpenCV and NumPy"),
-    ("YOLOv8n object detection", "YOLO Detection", "Ultralytics"),
-    ("YOLOv8n fine-tuning (transfer learning)", "YOLO Detection", "Ultralytics"),
+    ("YOLO11n object detection", "YOLO Detection", "Ultralytics"),
+    ("YOLO11n fine-tuning (transfer learning)", "YOLO Detection", "Ultralytics"),
     ("ByteTrack multi-object tracking", "YOLO Detection", "Ultralytics"),
     ("ONNX Runtime inference", "YOLO Detection", "ONNX Runtime"),
 ]
@@ -83,7 +83,7 @@ def _onnx_file(model_path: str, imgsz: int) -> str:
     return str(export_onnx(model_path, imgsz))
 
 
-@st.cache_resource(show_spinner="Loading the YOLOv8n model")
+@st.cache_resource(show_spinner="Loading the YOLO11n model")
 def _load_yolo(model_path: str, imgsz: int) -> YOLODetector:
     """Load a YOLO model once per (model, size); Streamlit keeps it in memory."""
     from yolo_detection import YOLODetector

@@ -1,20 +1,20 @@
 """
 yolo_detection.py
 -----------------
-PART 2B - Deep-learning detection (YOLOv8n) + dominant colour with K-Means.
+PART 2B - Deep-learning detection (YOLO11n) + dominant colour with K-Means.
 
-  1. YOLOv8n (nano, 3.2 M parameters, pre-trained on the 80 COCO classes)
+  1. YOLO11n (nano, 2.6 M parameters, pre-trained on the 80 COCO classes)
      finds objects and gives  class name + confidence + bounding box.
   2. For every box, K-Means clustering groups the box's pixels into k colour
      clusters; the biggest (chromatic) cluster is the object's dominant
      colour -> label like "Red Car", "Blue Bottle".
   3. Detections can be filtered by colour ("show only red objects") and by class.
 
-Runs on CPU. The first run downloads yolov8n.pt (~6 MB) automatically.
+Runs on CPU. The first run downloads yolo11n.pt (~6 MB) automatically.
 
 Improvements added later:
   - colour naming in CIELAB (naming="lab", improvement 5)
-  - a model fine-tuned on our coloured shapes (models/yolov8n_shapes.pt, improvement 4)
+  - a model fine-tuned on our coloured shapes (models/yolo11n_shapes.pt, improvement 4)
   - ByteTrack tracking through Ultralytics (track(), improvement 7)
   - ONNX export for faster CPU inference (export_onnx(), improvement 9)
   - running the detector only on every N-th frame (FrameSkipper, improvement 10)
@@ -41,7 +41,7 @@ from utils import (DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_colour_name
                    setup_logging)
 
 log = logging.getLogger(__name__)
-MODELS = {"YOLOv8n (COCO, 80 classes)": DEFAULT_MODEL, "YOLOv8n fine-tuned on shapes": str(CUSTOM_MODEL)}
+MODELS = {"YOLO11n (COCO, 80 classes)": DEFAULT_MODEL, "YOLO11n fine-tuned on shapes": str(CUSTOM_MODEL)}
 
 
 def available_models() -> dict[str, str]:
@@ -177,9 +177,9 @@ def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = KMEANS_K, inner: 
 # YOLO detector
 # ===========================================================================
 class YOLODetector:
-    """Thin wrapper around Ultralytics YOLOv8 that adds colour labels.
+    """Thin wrapper around Ultralytics YOLO11 that adds colour labels.
 
-    model_path : "yolov8n.pt" (COCO), models/yolov8n_shapes.pt (fine-tuned) or an exported .onnx file
+    model_path : "yolo11n.pt" (COCO), models/yolo11n_shapes.pt (fine-tuned) or an exported .onnx file
     naming     : "hsv" or "lab" colour naming
     """
 
@@ -260,7 +260,7 @@ class YOLODetector:
 # ---------------------------------------------------------------------------
 # ONNX is an open format for neural networks. ONNX Runtime runs the exported
 # graph with optimised CPU kernels and without PyTorch's Python overhead,
-# which usually makes YOLOv8n noticeably faster on a laptop CPU. The input
+# which usually makes YOLO11n noticeably faster on a laptop CPU. The input
 # size is fixed at export time, so one file is exported per image size.
 # ===========================================================================
 def onnx_path(model_path: str = DEFAULT_MODEL, imgsz: int = YOLO_IMGSZ) -> Path:
@@ -386,7 +386,7 @@ def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf
             break
         n += 1
         dets = filter_detections(step(frame), colours=only_colours)
-        cv2.imshow("YOLOv8 + colour (q = quit)", draw_yolo(frame, dets, fps=fps.tick()))
+        cv2.imshow("YOLO11 + colour (q = quit)", draw_yolo(frame, dets, fps=fps.tick()))
         if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
             break
     cap.release()
@@ -394,12 +394,12 @@ def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="YOLOv8 detection with dominant colour")
+    ap = argparse.ArgumentParser(description="YOLO11 detection with dominant colour")
     ap.add_argument("--image", help="input image")
     ap.add_argument("--video", help="video path, or 0 for webcam")
     ap.add_argument("--only", nargs="*", help="show only these colours, e.g. --only red blue")
     ap.add_argument("--conf", type=float, default=YOLO_CONF)
-    ap.add_argument("--model", default=DEFAULT_MODEL, help="weights, e.g. models/yolov8n_shapes.pt")
+    ap.add_argument("--model", default=DEFAULT_MODEL, help="weights, e.g. models/yolo11n_shapes.pt")
     ap.add_argument("--onnx", action="store_true", help="export to ONNX and run with ONNX Runtime")
     ap.add_argument("--every", type=int, default=1, help="run YOLO on every N-th video frame")
     ap.add_argument("--bytetrack", action="store_true", help="track objects with ByteTrack")

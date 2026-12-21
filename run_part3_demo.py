@@ -47,8 +47,8 @@ METHOD_COLOURS = {                     # listed in palette order, so neighbourin
     "HSV threshold": "#f47230",        # slot 2 orange
     "HSV + enhancement": "#00b894",    # slot 3 aqua
     "HSV improved": "#f2a600",         # slot 4 yellow
-    "YOLOv8n + K-Means": "#ee7fac",    # slot 5 magenta
-    "YOLOv8n fine-tuned": "#008a17",   # slot 6 green
+    "YOLO11n + K-Means": "#ee7fac",    # slot 5 magenta
+    "YOLO11n fine-tuned": "#008a17",   # slot 6 green
 }
 SEQ_CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("seq_blue", ["#ffffff", "#257de0", "#0b3c78"])
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
@@ -165,7 +165,7 @@ def fig_fps(fps: pd.DataFrame) -> None:
     """Figure 18: speed of each method on the CPU."""
     fps = fps.sort_values("fps")
     fig, ax = plt.subplots(figsize=(10, 0.55 * len(fps) + 1.2))
-    cols = [METHOD_COLOURS["YOLOv8n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
+    cols = [METHOD_COLOURS["YOLO11n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
             for m in fps["method"]]
     ax.barh(fps["method"], fps["fps"], color=cols, edgecolor="white", linewidth=1.5, height=0.6)
     for i, (f, ms, sd) in enumerate(zip(fps["fps"], fps["ms_per_frame"], fps.get("ms_std", fps["fps"] * 0))):
@@ -178,7 +178,7 @@ def fig_fps(fps: pd.DataFrame) -> None:
     ax.set_xlim(0, fps["fps"].max() * 1.3)
     from matplotlib.patches import Patch
     ax.legend(handles=[Patch(color=METHOD_COLOURS["HSV threshold"], label="Classical (HSV)"),
-                       Patch(color=METHOD_COLOURS["YOLOv8n + K-Means"], label="YOLOv8n")],
+                       Patch(color=METHOD_COLOURS["YOLO11n + K-Means"], label="YOLO11n")],
               loc="lower right")
     ax.set_title("Speed comparison")
     fig.tight_layout()
@@ -201,7 +201,7 @@ def fig_counts(acc: pd.DataFrame, methods: list[str]) -> None:
 
 
 REAL_COLOURS = {"HSV threshold": "#257de0", "HSV + enhancement": "#f47230", "HSV adaptive": "#00b894",
-                "YOLOv8n + K-Means": "#f2a600", "YOLOv8n + K-Means (LAB naming)": "#ee7fac"}
+                "YOLO11n + K-Means": "#f2a600", "YOLO11n + K-Means (LAB naming)": "#ee7fac"}
 
 
 def fig_real(real: pd.DataFrame) -> None:
@@ -293,6 +293,18 @@ def fig_naming(naming: pd.DataFrame) -> None:
     ax.set_title("Colour naming given the correct box: HSV hue rules vs CIELAB distance", pad=32)
     fig.tight_layout()
     _save(fig, "24_colour_naming.png")
+
+
+def fig_upgrade(up_f1: pd.DataFrame) -> None:
+    """Figure 28: YOLOv8n against YOLO11n (COCO and fine-tuned), F1 by condition."""
+    colours = {"YOLOv8n (COCO)": "#f5b8d0", "YOLO11n (COCO)": "#d6408a",
+               "YOLOv8n fine-tuned": "#8fd19e", "YOLO11n fine-tuned": "#008a17"}
+    names = [m for m in colours if m in set(up_f1["method"])]
+    fig, ax = plt.subplots(figsize=(13, 4.4))
+    grouped_bars(ax, up_f1, "condition", "f1", names, "F1 score", (0, 1.12), colours=colours)
+    ax.set_title("Model upgrade: YOLOv8n vs YOLO11n on the same scenes (same K-Means colour step)", pad=32)
+    fig.tight_layout()
+    _save(fig, "28_yolo_upgrade.png")
 
 
 FILTER_COLOURS = {"No filter": "#666666", "Gaussian 5x5": "#257de0", "Median 5x5": "#f47230",
@@ -411,6 +423,13 @@ def main() -> None:
     stages = ev.run_stage_timing(n_images=10 if args.quick else 20, include_yolo=not args.no_yolo)
     stages.to_csv(OUT / "stage_timing.csv", index=False)
 
+    up_f1 = up_sum = None
+    if not args.no_yolo:
+        log.info("12) Model upgrade: YOLOv8n vs YOLO11n ...")
+        up_f1, up_sum = ev.run_model_upgrade(n_images=n_img, n_frames=n_frames)
+        up_f1.to_csv(OUT / "yolo_upgrade_f1.csv", index=False)
+        up_sum.to_csv(OUT / "yolo_upgrade_summary.csv", index=False)
+
     real = None
     if not args.no_yolo:
         log.info("8) Robustness on real photos ...")
@@ -425,13 +444,15 @@ def main() -> None:
     fig_counts(acc, list(methods))
     if real is not None:
         fig_real(real)
-    fig_confusion(confusion, [m for m in ("HSV threshold", "HSV improved", "YOLOv8n fine-tuned") if m in methods])
+    fig_confusion(confusion, [m for m in ("HSV threshold", "HSV improved", "YOLO11n fine-tuned") if m in methods])
     fig_ablation(abl)
     fig_tracking(trk)
     fig_naming(naming)
     fig_noise(noise)
     fig_stage_timing(stages)
-    fig_real_confusion(real_conf, ["HSV threshold", "HSV adaptive", "YOLOv8n + K-Means"])
+    fig_real_confusion(real_conf, ["HSV threshold", "HSV adaptive", "YOLO11n + K-Means"])
+    if up_f1 is not None:
+        fig_upgrade(up_f1)
 
     # ---- markdown tables ------------------------------------------------------
     order = list(acc["condition"].unique())
@@ -472,6 +493,13 @@ def main() -> None:
            ev.df_to_markdown(count, "{:.0f}"),
            "\n## Table 12: Time per pipeline stage (ms per 640x480 image)\n",
            ev.df_to_markdown(stages, "{:.2f}")]
+    if up_f1 is not None:
+        up_t = up_f1.pivot(index="condition", columns="method", values="f1").reindex(ev.ALL_CONDITIONS)
+        up_t = up_t[[m for m in up_f1["method"].unique()]].reset_index()
+        md += ["\n## Table 13: Model upgrade - YOLOv8n vs YOLO11n, F1 by condition (one run)\n",
+               ev.df_to_markdown(up_t),
+               "\n## Table 14: Model upgrade - size, speed, mean F1 and objects found on the real photos\n",
+               ev.df_to_markdown(up_sum, "{:.2f}")]
     (OUT / "results_table.md").write_text("\n".join(md) + "\n")
     log.info("saved outputs/part3/results_table.md")
     for df in (f1_pm, fps.round(1), trk.round(3), naming.round(0), lab.round(2), abl_t.round(2)):

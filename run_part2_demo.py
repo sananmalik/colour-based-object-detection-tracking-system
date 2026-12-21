@@ -165,7 +165,7 @@ def copy_yolo_samples() -> None:
 
 
 def fig_yolo() -> None:
-    """Figure: YOLOv8 detections with dominant colours."""
+    """Figure: YOLO11 detections with dominant colours."""
     import yolo_detection as yd
     copy_yolo_samples()
     det = yd.YOLODetector(conf=0.35)
@@ -178,7 +178,7 @@ def fig_yolo() -> None:
         all_dets.append((img, dets))
         _show(ax, yd.draw_yolo(img, dets), f"{t}: {len(dets)} objects, {ms:.0f} ms/frame on CPU")
         log.info(f"{t}: " + ", ".join(d["label"] for d in dets))
-    fig.suptitle("YOLOv8n (COCO) + dominant colour by K-Means", fontsize=13)
+    fig.suptitle("YOLO11n (COCO) + dominant colour by K-Means", fontsize=13)
     fig.tight_layout()
     _save(fig, "12_yolo_colour.png")
 

@@ -17,7 +17,7 @@ All numbers come from `python run_part3_demo.py` (see [`outputs/part3/results_ta
 | 2 | Adaptive thresholds (Otsu + percentile) | `classical_detection.py` | low-light F1 0.32 → 1.00 |
 | 3 | Clutter filter (solidity, texture, noise estimate) | `classical_detection.py` | cluttered-scene F1 0.36 → 0.70 |
 | 4 | K-Means in CIELAB for the colour of a YOLO box | `yolo_detection.py` | low-light colour naming 57 % → 94 % (CIELAB names) |
-| 5 | Transfer learning (fine-tuning YOLOv8n) | `train_custom_yolo.py` | cluttered-scene F1 0.11 → 1.00 |
+| 5 | Transfer learning (fine-tuning YOLO11n) | `train_custom_yolo.py` | cluttered-scene F1 0.01 → 1.00 |
 
 ---
 
@@ -232,21 +232,21 @@ So **neither naming method is best everywhere**. In the dark, hue becomes unreli
 
 ---
 
-## 5. Transfer learning: fine-tuning YOLOv8n (`train_custom_yolo.py`)
+## 5. Transfer learning: fine-tuning YOLO11n (`train_custom_yolo.py`)
 
 ### The problem
-The pre-trained YOLOv8n knows the 80 COCO classes (person, car, cup, ...). Our synthetic test scenes contain coloured **circles, squares, triangles and rectangles**, which are not COCO classes. So the COCO model finds almost nothing (recall 0.06, F1 0.11).
+The pre-trained YOLO11n knows the 80 COCO classes (person, car, cup, ...). Our synthetic test scenes contain coloured **circles, squares, triangles and rectangles**, which are not COCO classes. So the COCO model finds only some of them (normal scenes: precision 0.98 but recall 0.39, F1 0.56) and almost nothing in noise or clutter (F1 0.03 and 0.01).
 
 ### The idea
 Training a detector from zero needs hundreds of thousands of labelled images and a GPU. But the early layers of a trained network detect general things (edges, corners, colour blobs, textures) that are useful for *any* images. So we **keep the trained weights and continue training on our own small data set**: transfer learning.
 
 ### How
 1. Generate **400 training and 80 validation** synthetic scenes with known boxes, from seeds 20000 and up (separate from the test seeds). Write them in YOLO format: one `.txt` line per object, `class cx cy w h`, normalised to 0–1.
-2. Start from `yolov8n.pt` (COCO weights) and train for **25 epochs** at 416 px, batch 16, on the **CPU** (about 15–30 minutes).
-3. Save the result as `models/yolov8n_shapes.pt` (6.5 MB). The GUI and the evaluation can use either model.
+2. Start from `yolo11n.pt` (COCO weights) and train for **25 epochs** at 416 px, batch 16, on the **CPU** (about 15–30 minutes).
+3. Save the result as `models/yolo11n_shapes.pt` (5.5 MB). The GUI and the evaluation can use either model.
 
 ```python
-model = YOLO("yolov8n.pt")                 # start from COCO weights
+model = YOLO("yolo11n.pt")                 # start from COCO weights
 model.train(data="shapes.yaml", epochs=25, imgsz=416, batch=16, device="cpu")
 ```
 
@@ -255,17 +255,18 @@ The class names come from the shapes. The **colour still comes from K-Means**, s
 ### Result
 | Condition | YOLO (COCO) | YOLO fine-tuned | HSV improved |
 |---|---|---|---|
-| Normal | 0.11 | **1.00** | 0.97 |
-| Cluttered background | 0.11 | **1.00** | 0.67 |
-| Low light | 0.01 | 0.56 | **1.00** |
-| Colour cast | 0.04 | 0.70 | 0.63 (0.96 with enhancement) |
+| Normal | 0.56 | **1.00** | 0.97 |
+| Cluttered background | 0.01 | **1.00** | 0.67 |
+| Low light | 0.04 | 0.57 | **1.00** |
+| Colour cast | 0.26 | 0.70 | 0.63 (0.96 with enhancement) |
 
 On clutter, the network uses *shape and context*, not colour alone, so it ignores same-coloured background patches that fool HSV thresholding.
 
-In low light, the fine-tuned model has precision = recall = 0.56. It finds every box, but the K-Means colour is wrong, because the HSV naming is right for only 57 % of dark objects (Table 5). The problem is the colour step, not the detector.
+In low light, the fine-tuned model has precision = recall = 0.57. It finds every box, but the K-Means colour is wrong, because the HSV naming is right for only 57 % of dark objects (Table 5). The problem is the colour step, not the detector.
 
 ### Limits (say these yourself in the viva)
 - The model was trained and tested on the **same kind** of synthetic images (different seeds, same generator). F1 = 1.00 measures learning *this* task, not real-world accuracy.
 - It knows only four shapes. For real objects we use the COCO model.
-- It misses partly hidden objects, which is why its tracking MOTA (0.68) is below the classical pipeline's (0.87).
+- It misses more partly hidden objects than colour thresholding (351 against 136 misses in the tracking test), although its MOTA is the same (0.87) because it makes far fewer false positives.
+- Upgrading from YOLOv8n to YOLO11n did not change the fine-tuned F1 (both 0.86 on average), because the remaining errors are colour-naming errors. It did make the model 17 % smaller and cut tracking misses from 967 to 351.
 - The next step is to fine-tune on 50+ real labelled photos, which `annotate.py` can produce.

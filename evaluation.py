@@ -6,7 +6,7 @@ PART 3 - Comparison and evaluation of the classical and YOLO approaches.
 Experiments
   1. ACCURACY under different conditions (synthetic scenes with ground truth)
      Methods: RGB thresholding (baseline), HSV thresholding (ours),
-              HSV + enhancement (Gray-World + CLAHE from Part 1), YOLOv8n + K-Means
+              HSV + enhancement (Gray-World + CLAHE from Part 1), YOLO11n + K-Means
      Conditions: normal, low light, bright light, shadow, warm colour cast,
                  noise, cluttered background
      Metrics: precision, recall, F1 (IoU >= 0.5 AND correct colour), shape accuracy
@@ -24,7 +24,7 @@ Improvements (later additions)
   9. TRACKING: synthetic videos with known identities and an occluding bar;
      MOTA, ID switches, misses and false positives for every tracker
  10. LABELLED REAL PHOTOS: hand-drawn boxes + colours (sample_images/labels)
- 11. FAIR YOLO TEST: YOLOv8n fine-tuned on the same kind of scenes
+ 11. FAIR YOLO TEST: YOLO11n fine-tuned on the same kind of scenes
 
 Run the experiments with:  python run_part3_demo.py   (writes CSVs, tables, charts
                                                      to outputs/part3/)
@@ -244,7 +244,7 @@ def _yolo_boxes(dets: list[dict]) -> list[dict]:
 
 
 def detect_yolo(img: np.ndarray) -> list[dict]:
-    """YOLOv8n (COCO) + K-Means colour, converted to (x, y, w, h) boxes."""
+    """YOLO11n (COCO) + K-Means colour, converted to (x, y, w, h) boxes."""
     return _yolo_boxes(get_yolo().detect(img))
 
 
@@ -255,7 +255,7 @@ def custom_yolo_available() -> bool:
 
 
 def detect_yolo_finetuned(img: np.ndarray) -> list[dict]:
-    """FAIR YOLO TEST: YOLOv8n fine-tuned on coloured shapes (train_custom_yolo.py) + K-Means colour.
+    """FAIR YOLO TEST: YOLO11n fine-tuned on coloured shapes (train_custom_yolo.py) + K-Means colour.
     Its classes are the shapes, so shape accuracy can be measured as for the classical method."""
     from yolo_detection import CUSTOM_MODEL
     return _yolo_boxes(get_yolo(416, CUSTOM_MODEL).detect(img))
@@ -266,8 +266,8 @@ METHODS = {
     "HSV threshold": detect_hsv,
     "HSV + enhancement": detect_hsv_enhanced,
     "HSV improved": detect_hsv_improved,
-    "YOLOv8n + K-Means": detect_yolo,
-    "YOLOv8n fine-tuned": detect_yolo_finetuned,
+    "YOLO11n + K-Means": detect_yolo,
+    "YOLO11n fine-tuned": detect_yolo_finetuned,
 }
 CLASSICAL_METHODS = ["RGB threshold", "HSV threshold", "HSV + enhancement", "HSV improved"]
 
@@ -276,9 +276,9 @@ def default_methods(include_yolo: bool = True) -> dict:
     """All methods that can run here (the fine-tuned YOLO only if its weights exist)."""
     names = list(CLASSICAL_METHODS)
     if include_yolo:
-        names.append("YOLOv8n + K-Means")
+        names.append("YOLO11n + K-Means")
         if custom_yolo_available():
-            names.append("YOLOv8n fine-tuned")
+            names.append("YOLO11n fine-tuned")
     return {n: METHODS[n] for n in names}
 
 
@@ -372,7 +372,7 @@ def run_accuracy(n_images: int = 30, methods: dict | None = None, seed: int = 10
                         confusion[key] = confusion.get(key, 0) + 1
         for name, t in totals.items():
             p, r, f = prf(t["tp"], t["fp"], t["fn"])
-            has_shape = name != "YOLOv8n + K-Means"  # COCO classes are not shapes
+            has_shape = name != "YOLO11n + K-Means"  # COCO classes are not shapes
             rows.append({"condition": cond, "method": name, "precision": p, "recall": r, "f1": f,
                          "tp": t["tp"], "fp": t["fp"], "fn": t["fn"],
                          "detections_per_image": t["dets"] / n_images, "gt_per_image": n_gt / n_images,
@@ -517,7 +517,7 @@ def _classical_real_adaptive(img: np.ndarray) -> list[dict]:
 
 
 def _yolo_lab(img: np.ndarray) -> list[dict]:
-    """YOLOv8n with CIELAB colour naming, in the evaluation box format."""
+    """YOLO11n with CIELAB colour naming, in the evaluation box format."""
     return _yolo_boxes(get_yolo(naming="lab").detect(img))
 
 
@@ -526,8 +526,8 @@ def run_real_robustness(seed: int = 7) -> pd.DataFrame:
     'kept' = % of reference objects still found (IoU >= 0.5) under a condition;
     'same colour' = % of those that also keep the same colour name."""
     methods = {"HSV threshold": _classical_real, "HSV + enhancement": _classical_real_enh,
-               "HSV adaptive": _classical_real_adaptive, "YOLOv8n + K-Means": detect_yolo,
-               "YOLOv8n + K-Means (LAB naming)": _yolo_lab}
+               "HSV adaptive": _classical_real_adaptive, "YOLO11n + K-Means": detect_yolo,
+               "YOLO11n + K-Means (LAB naming)": _yolo_lab}
     rows = []
     for img_name, img in _real_images().items():
         refs = {m: f(img) for m, f in methods.items()}
@@ -593,7 +593,7 @@ def run_real_labelled(include_yolo: bool = True, iou_thr: float = 0.5,
     methods = {"HSV threshold": _classical_real, "HSV + enhancement": _classical_real_enh,
                "HSV adaptive": _classical_real_adaptive}
     if include_yolo:
-        methods.update({"YOLOv8n + K-Means": detect_yolo, "YOLOv8n + K-Means (LAB naming)": _yolo_lab})
+        methods.update({"YOLO11n + K-Means": detect_yolo, "YOLO11n + K-Means (LAB naming)": _yolo_lab})
     photos = load_labelled_photos()
     rows, confusion = [], {}
     for name, fn in methods.items():
@@ -766,9 +766,9 @@ def tracking_methods(include_yolo: bool = True) -> dict:
             tr = KalmanTracker(max_distance=80, max_missing=15, box_format="xyxy")
             return lambda f: tr.update(det.detect(f))
 
-        methods["YOLOv8n fine-tuned + ByteTrack"] = bytetrack
-        methods["YOLOv8n fine-tuned + Kalman"] = yolo_kalman
-        methods["YOLOv8n fine-tuned + Kalman, every 2nd"] = lambda: FrameSkipper(
+        methods["YOLO11n fine-tuned + ByteTrack"] = bytetrack
+        methods["YOLO11n fine-tuned + Kalman"] = yolo_kalman
+        methods["YOLO11n fine-tuned + Kalman, every 2nd"] = lambda: FrameSkipper(
             get_yolo(416, CUSTOM_MODEL).detect, 2, box_format="xyxy")
     return methods
 
@@ -862,7 +862,7 @@ def run_stage_timing(n_images: int = 20, include_yolo: bool = True, seed: int = 
     if include_yolo:
         det = get_yolo(640)
         det.detect(scenes[0])  # warm-up: the first call is always slower
-        pipelines["YOLOv8n 640 + K-Means"] = lambda img, t: det.detect(img, timings=t)
+        pipelines["YOLO11n 640 + K-Means"] = lambda img, t: det.detect(img, timings=t)
     rows = []
     for name, run in pipelines.items():
         sums = {}
@@ -956,17 +956,17 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
         from yolo_detection import DEFAULT_MODEL, FrameSkipper, export_onnx
         y640, y320 = get_yolo(640), get_yolo(320)
         tests.update({
-            "YOLOv8n 640 (no colour)": loop(lambda f: y640.detect(f, with_colour=False)),
-            "YOLOv8n 640 + K-Means": loop(lambda f: y640.detect(f)),
-            "YOLOv8n 320 + K-Means": loop(lambda f: y320.detect(f)),
+            "YOLO11n 640 (no colour)": loop(lambda f: y640.detect(f, with_colour=False)),
+            "YOLO11n 640 + K-Means": loop(lambda f: y640.detect(f)),
+            "YOLO11n 320 + K-Means": loop(lambda f: y320.detect(f)),
         })
         try:  # IMPROVEMENT 9: same model through ONNX Runtime
             onnx640 = get_yolo(640, export_onnx(DEFAULT_MODEL, 640))
-            tests["YOLOv8n 640 ONNX + K-Means"] = loop(lambda f: onnx640.detect(f))
+            tests["YOLO11n 640 ONNX + K-Means"] = loop(lambda f: onnx640.detect(f))
         except Exception as e:  # onnx / onnxruntime not installed
             log.warning("ONNX test skipped: %s", e)
         skip = FrameSkipper(y640.detect, 2)  # IMPROVEMENT 10
-        tests["YOLOv8n 640 + K-Means, every 2nd frame"] = loop(skip)
+        tests["YOLO11n 640 + K-Means, every 2nd frame"] = loop(skip)
     rows = []
     for name, fn in tests.items():
         fn()  # warm-up (first ONNX / YOLO call is slower)
@@ -1015,6 +1015,53 @@ def run_brightness_sweep(factors: list[float] | None = None) -> tuple[pd.DataFra
 # ===========================================================================
 # Report helpers
 # ===========================================================================
+# ===========================================================================
+# UPGRADE CHECK: YOLOv8n (earlier model) against YOLO11n (current model)
+# ---------------------------------------------------------------------------
+# Same scenes, same settings, same K-Means colour step; only the network
+# changes. Both the COCO models and the models fine-tuned on our shapes
+# (same data, epochs and image size) are compared.
+# ===========================================================================
+def run_model_upgrade(n_images: int = 40, seed: int = 100, n_frames: int = 60,
+                      repeats: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Returns (f1, summary).
+
+    f1      : one row per (condition, model) with precision, recall and F1
+    summary : one row per model with parameters, ms per frame, FPS, mean F1 over
+              the conditions and the number of objects found on the real photos
+    """
+    from config import CUSTOM_MODEL, DEFAULT_MODEL, OLD_CUSTOM_MODEL, OLD_MODEL
+    models = {"YOLOv8n (COCO)": (OLD_MODEL, 640), "YOLO11n (COCO)": (DEFAULT_MODEL, 640),
+              "YOLOv8n fine-tuned": (str(OLD_CUSTOM_MODEL), 416), "YOLO11n fine-tuned": (str(CUSTOM_MODEL), 416)}
+    models = {k: v for k, v in models.items() if "fine-tuned" not in k or Path(v[0]).exists()}
+
+    def method(path: str, size: int) -> Callable[[np.ndarray], list[dict]]:
+        return lambda img: _yolo_boxes(get_yolo(size, path).detect(img))
+
+    methods = {name: method(path, size) for name, (path, size) in models.items()}
+    f1 = run_accuracy(n_images, methods, seed)[["condition", "method", "precision", "recall", "f1"]]
+
+    frames = [make_scene(seed + i)[0] for i in range(10)]
+    reals = list(_real_images().values())
+    rows = []
+    for name, (path, size) in models.items():
+        det = get_yolo(size, path)
+        for f in frames[:3]:  # warm-up
+            det.detect(f)
+        times = []
+        for _ in range(repeats):
+            t0 = time.perf_counter()
+            for k in range(n_frames):
+                det.detect(frames[k % len(frames)])
+            times.append((time.perf_counter() - t0) / n_frames * 1000)
+        params = sum(p.numel() for p in det.model.model.parameters()) / 1e6
+        ms = float(np.mean(times))
+        rows.append({"model": name, "parameters_M": params, "input_px": size, "ms_per_frame": ms,
+                     "fps": 1000 / ms, "mean_f1": float(f1[f1["method"] == name]["f1"].mean()),
+                     "real_photo_objects": sum(len(det.detect(im)) for im in reals) if "COCO" in name else np.nan})
+    return f1, pd.DataFrame(rows)
+
+
 def df_to_markdown(df: pd.DataFrame, floatfmt: str = "{:.2f}") -> str:
     """Minimal DataFrame -> markdown table (no extra dependency)."""
     cols = list(df.columns)

@@ -44,33 +44,36 @@ RGB threshold,yellow,green,2
 RGB threshold,yellow,orange,16
 RGB threshold,yellow,red,8
 RGB threshold,yellow,yellow,313
-YOLOv8n + K-Means,blue,blue,20
-YOLOv8n + K-Means,blue,cyan,2
-YOLOv8n + K-Means,green,green,28
-YOLOv8n + K-Means,orange,brown,3
-YOLOv8n + K-Means,orange,orange,39
-YOLOv8n + K-Means,orange,red,1
-YOLOv8n + K-Means,orange,yellow,13
-YOLOv8n + K-Means,purple,black,1
-YOLOv8n + K-Means,purple,pink,3
-YOLOv8n + K-Means,purple,purple,19
-YOLOv8n + K-Means,red,red,22
-YOLOv8n + K-Means,yellow,orange,1
-YOLOv8n + K-Means,yellow,yellow,50
-YOLOv8n fine-tuned,blue,black,17
-YOLOv8n fine-tuned,blue,blue,741
-YOLOv8n fine-tuned,blue,cyan,26
-YOLOv8n fine-tuned,green,black,69
-YOLOv8n fine-tuned,green,green,808
-YOLOv8n fine-tuned,orange,brown,138
-YOLOv8n fine-tuned,orange,orange,489
-YOLOv8n fine-tuned,orange,red,54
-YOLOv8n fine-tuned,orange,yellow,81
-YOLOv8n fine-tuned,purple,black,93
-YOLOv8n fine-tuned,purple,pink,116
-YOLOv8n fine-tuned,purple,purple,506
-YOLOv8n fine-tuned,red,black,6
-YOLOv8n fine-tuned,red,orange,1
-YOLOv8n fine-tuned,red,red,759
-YOLOv8n fine-tuned,yellow,orange,76
-YOLOv8n fine-tuned,yellow,yellow,699
+YOLO11n + K-Means,blue,black,2
+YOLO11n + K-Means,blue,blue,145
+YOLO11n + K-Means,blue,cyan,14
+YOLO11n + K-Means,green,black,6
+YOLO11n + K-Means,green,green,190
+YOLO11n + K-Means,orange,brown,22
+YOLO11n + K-Means,orange,orange,87
+YOLO11n + K-Means,orange,red,3
+YOLO11n + K-Means,orange,yellow,29
+YOLO11n + K-Means,purple,black,10
+YOLO11n + K-Means,purple,pink,30
+YOLO11n + K-Means,purple,purple,114
+YOLO11n + K-Means,red,red,159
+YOLO11n + K-Means,yellow,orange,13
+YOLO11n + K-Means,yellow,yellow,133
+YOLO11n fine-tuned,blue,black,18
+YOLO11n fine-tuned,blue,blue,740
+YOLO11n fine-tuned,blue,cyan,26
+YOLO11n fine-tuned,green,black,63
+YOLO11n fine-tuned,green,green,814
+YOLO11n fine-tuned,orange,brown,141
+YOLO11n fine-tuned,orange,orange,488
+YOLO11n fine-tuned,orange,red,52
+YOLO11n fine-tuned,orange,yellow,81
+YOLO11n fine-tuned,purple,black,94
+YOLO11n fine-tuned,purple,pink,116
+YOLO11n fine-tuned,purple,purple,505
+YOLO11n fine-tuned,red,black,6
+YOLO11n fine-tuned,red,orange,2
+YOLO11n fine-tuned,red,red,758
+YOLO11n fine-tuned,yellow,brown,1
+YOLO11n fine-tuned,yellow,orange,75
+YOLO11n fine-tuned,yellow,yellow,699

@@ -12,16 +12,16 @@ Suggested length: **15–25 pages**, plus an appendix. Number every figure and t
 ## Abstract (150–250 words, one paragraph)
 Cover four things, in this order:
 1. **Problem:** detecting and tracking objects by colour is sensitive to lighting.
-2. **Method:** a classical DIP pipeline (HSV thresholding with adaptive thresholds, morphology, contours, moments, a clutter filter and a Kalman tracker) and a deep-learning pipeline (YOLOv8n, pre-trained and fine-tuned, + K-Means dominant colour named in CIELAB), plus a colour-processing module with from-scratch implementations and a Streamlit GUI.
+2. **Method:** a classical DIP pipeline (HSV thresholding with adaptive thresholds, morphology, contours, moments, a clutter filter and a Kalman tracker) and a deep-learning pipeline (YOLO11n, pre-trained and fine-tuned, + K-Means dominant colour named in CIELAB), plus a colour-processing module with from-scratch implementations and a Streamlit GUI.
 3. **Results, with numbers:**
    - HSV keeps F1 = 0.86 in bright light, where RGB thresholding drops to 0.00.
    - Adaptive thresholds raise low-light F1 from 0.32 to 1.00; Gray-World + CLAHE raise colour-cast F1 from 0.68 to 0.96.
    - The clutter filter roughly doubles F1 on cluttered backgrounds (0.36 → 0.67); fine-tuned YOLO reaches 1.00 there.
    - The Kalman tracker halves identity switches (30 → 13).
-   - Classical runs at about 200 FPS against about 31 FPS for YOLOv8n on a CPU.
+   - Classical runs about 6× faster than YOLO11n on a CPU (about 150 against 25 FPS).
 4. **Conclusion:** the two are complementary, so a hybrid is recommended.
 
-**Keywords:** colour image processing, HSV, morphological operations, object tracking, YOLOv8, K-Means.
+**Keywords:** colour image processing, HSV, morphological operations, object tracking, YOLO11, K-Means.
 
 ## 1. Introduction (1.5–2 pages)
 - 1.1 **Background:** why colour matters (robotics, industrial sorting, traffic, sports analytics), and the lighting problem.
@@ -37,7 +37,7 @@ Summarise each topic in 1–2 paragraphs and cite it:
 - 2.3 **Noise filtering:** Gaussian, median, bilateral [Tomasi & Manduchi 1998].
 - 2.4 **Colour segmentation and morphology:** thresholding, mathematical morphology [Serra 1982], contour following [Suzuki & Abe 1985], polygon approximation [Douglas & Peucker 1973].
 - 2.5 **Object tracking:** centroid / nearest-neighbour tracking, Kalman filter, SORT [Bewley 2016].
-- 2.6 **Deep-learning detection:** two-stage vs one-stage detectors, YOLO [Redmon 2016], YOLOv8 [Jocher 2023], the COCO dataset [Lin 2014].
+- 2.6 **Deep-learning detection:** two-stage vs one-stage detectors, YOLO [Redmon 2016], YOLO11 [Jocher 2024], the COCO dataset [Lin 2014].
 - 2.7 **Clustering for colour:** K-Means [MacQueen 1967; Lloyd 1982].
 - 2.8 **Research gap / our contribution:** a side-by-side, *measured* comparison of classical and deep approaches on the same conditions, with every DIP step implemented and explained.
 
@@ -52,7 +52,7 @@ Summarise each topic in 1–2 paragraphs and cite it:
   - 3.3.5 Pseudo-colouring
   - 3.3.6 From-scratch implementations and how they were verified
 - 3.4 **Classical detection and tracking:** pipeline figure (Fig: `08_classical_pipeline.png`), HSV range table, morphology, contours and area filter, moments and centroid, shape classification rules, tracker algorithm (pseudo-code).
-- 3.5 **Deep-learning detection:** YOLOv8n settings (confidence 0.35, input 640, CPU), the dominant-colour algorithm (K-Means pseudo-code, centre crop, chromatic preference) and colour naming rules.
+- 3.5 **Deep-learning detection:** YOLO11n settings (confidence 0.35, input 640, CPU), the dominant-colour algorithm (K-Means pseudo-code, centre crop, chromatic preference) and colour naming rules.
 - 3.6 **Evaluation design:**
   - synthetic scene generator and its ground truth
   - the 7 conditions (table)
@@ -100,7 +100,7 @@ These are suggested references (IEEE style). Check each against your department'
 10. J. MacQueen, "Some methods for classification and analysis of multivariate observations," in *Proc. 5th Berkeley Symp. Mathematical Statistics and Probability*, 1967, pp. 281–297.
 11. S. Lloyd, "Least squares quantization in PCM," *IEEE Trans. Information Theory*, vol. 28, no. 2, pp. 129–137, 1982.
 12. J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, "You only look once: Unified, real-time object detection," in *Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)*, 2016, pp. 779–788.
-13. G. Jocher, A. Chaurasia, and J. Qiu, *Ultralytics YOLOv8*, 2023. [Online]. Available: https://github.com/ultralytics/ultralytics
+13. G. Jocher and J. Qiu, *Ultralytics YOLO11*, 2024. [Online]. Available: https://github.com/ultralytics/ultralytics
 14. T.-Y. Lin *et al.*, "Microsoft COCO: Common objects in context," in *Proc. European Conf. Computer Vision (ECCV)*, 2014, pp. 740–755.
 15. A. Bewley, Z. Ge, L. Ott, F. Ramos, and B. Upcroft, "Simple online and realtime tracking," in *Proc. IEEE Int. Conf. Image Processing (ICIP)*, 2016, pp. 3464–3468.
 16. G. Bradski, "The OpenCV library," *Dr. Dobb's Journal of Software Tools*, 2000.

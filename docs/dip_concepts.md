@@ -110,7 +110,7 @@ Our detector runs opening, then closing.
 
 **32. CNN object detection.** A convolutional neural network learns features (edges, textures, parts) from many labelled images instead of using hand-made rules.
 
-**33. YOLO ("You Only Look Once").** A **single-stage** detector: one forward pass predicts all the boxes, classes and confidences, which makes it fast. **YOLOv8n** (nano) has about 3.2 M parameters, a 6 MB file, and is pre-trained on **COCO** (80 classes).
+**33. YOLO ("You Only Look Once").** A **single-stage** detector: one forward pass predicts all the boxes, classes and confidences, which makes it fast. **YOLO11n** (nano) has about 2.6 M parameters, a 6 MB file, and is pre-trained on **COCO** (80 classes).
 - **Confidence threshold:** boxes scoring below it (we use 0.35) are dropped.
 - **NMS (non-maximum suppression):** removes duplicate overlapping boxes, keeping the most confident one.
 
@@ -181,5 +181,5 @@ Code: `utils.hsv_to_colour_name`.
 
 ### The three sentences to remember
 1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.00 and HSV scores 0.86.
-2. **The classical method is fast (about 200 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
+2. **The classical method is fast (about 150 FPS on our test CPU) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
 3. **Each improvement fixes a specific failure**: adaptive thresholds fix low light (0.32 → 1.00), white balance + CLAHE fix colour casts (0.68 → 0.96), and the Kalman filter halves identity switches. This links Part 1 processing to Part 2 detection.

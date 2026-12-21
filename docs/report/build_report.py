@@ -301,7 +301,7 @@ list of references.</p>
 <h1 class="plain same">Acknowledgement</h1>
 <p>We are grateful to our instructor, {INSTRUCTOR}, for teaching us the methods of digital image processing on
 which this project is built, and for his guidance throughout the semester. We also thank the developers of the
-open-source libraries we used: OpenCV, NumPy, Matplotlib, Pandas, Streamlit, Plotly, Ultralytics YOLOv8 and
+open-source libraries we used: OpenCV, NumPy, Matplotlib, Pandas, Streamlit, Plotly, Ultralytics YOLO11 and
 PyTorch. The sample images come from the OpenCV and Ultralytics projects.</p>"""
 
 

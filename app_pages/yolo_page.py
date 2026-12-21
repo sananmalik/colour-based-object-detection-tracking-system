@@ -1,5 +1,5 @@
 """
-YOLO Detection page: YOLOv8 with K-Means colour, model options, tracking and frame skipping.
+YOLO Detection page: YOLO11 with K-Means colour, model options, tracking and frame skipping.
 """
 
 from __future__ import annotations
@@ -19,12 +19,12 @@ from utils import DRAW_COLOURS
 
 
 def render(inp: dict) -> None:
-    """YOLO Detection page: YOLOv8 + K-Means colour, ONNX, ByteTrack / Kalman, frame skipping."""
+    """YOLO Detection page: YOLO11 + K-Means colour, ONNX, ByteTrack / Kalman, frame skipping."""
     img = inp["img"]
     max_side = inp["max_side"]
     source = inp["source"]
     video_path = inp["video_path"]
-    ui.page_header("YOLO Detection", "YOLOv8n object detection with the dominant colour of each object found by "
+    ui.page_header("YOLO Detection", "YOLO11n object detection with the dominant colour of each object found by "
                                      "K-Means clustering.")
     if not yolo_available():
         ui.info_card("Ultralytics is not installed", "Install it with <code>pip install ultralytics</code> and "
@@ -59,7 +59,7 @@ def render(inp: dict) -> None:
         every = st.slider("Run YOLO every N frames", 1, 4, 1, help="Between detections, the Kalman tracker "
                           "predicts the boxes. N = 2 almost doubles the frame rate.")
 
-    with st.spinner("Running YOLOv8 detection"):
+    with st.spinner("Running YOLO11 detection"):
         all_dets, ms, stages = yolo_detect_cached(img, imgsz, conf, models[model_name],
                                                   "lab" if naming.startswith("CIELAB") else "hsv", use_onnx, k)
     dets = filter_detections(all_dets, colours=only_colours or None, classes=only_classes or None)
@@ -87,7 +87,7 @@ def render(inp: dict) -> None:
                         "others); the fine-tuned model recognises the four shapes.")
 
     with tab_video:
-        ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels and optional tracking on a "
+        ui.section_header("Video and live webcam", "YOLO11 detection with colour labels and optional tracking on a "
                                                    "video or the live webcam.")
         with ui.card_container():
             def make_step() -> Callable[[np.ndarray], list[dict]]:

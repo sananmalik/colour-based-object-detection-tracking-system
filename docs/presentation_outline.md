@@ -42,7 +42,7 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 - Result: all 9 test shapes found with the correct colour and shape; 3 tracked balls kept 3 stable IDs
 
 ### Slide 7: Deep-learning approach (Part 2B)
-- YOLOv8n (pre-trained on COCO, runs on CPU) → crop each box → K-Means (k = 3) → name the dominant colour
+- YOLO11n (pre-trained on COCO, runs on CPU) → crop each box → K-Means (k = 3) → name the dominant colour
 - Output like "Blue Bus 0.87"; filter "show only red objects"
 - **Visual:** `outputs/part2/12_yolo_colour.png` and `12b_kmeans_palettes.png`
 
@@ -52,9 +52,10 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 - Key numbers:
   - HSV vs RGB in bright light: 0.86 vs 0.00
   - Adaptive thresholds: low light 0.32 → 1.00; clutter filter: 0.36 → 0.67
-  - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.11)
+  - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.01)
   - Kalman tracker: 13 ID switches vs 30
-  - Classical ≈200 FPS vs YOLO ≈31 FPS (ONNX was not faster)
+  - Classical ≈150 FPS vs YOLO11n ≈25 FPS on our CPU (ONNX was not faster)
+  - Upgrade YOLOv8n → YOLO11n: 17 % fewer parameters, same speed, COCO F1 0.07 → 0.25, tracking MOTA 0.68 → 0.87
 
 ### Slide 9: GUI demo (Part 4)
 - Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video

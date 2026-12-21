@@ -21,8 +21,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 SAMPLE_DIR = PROJECT_ROOT / "sample_images"      # photos used by the app and the evaluation
 OUTPUT_DIR = PROJECT_ROOT / "outputs"            # figures, tables and videos made by the demo scripts
 MODEL_DIR = PROJECT_ROOT / "models"              # fine-tuned weights and ONNX exports
-DEFAULT_MODEL = str(PROJECT_ROOT / "yolov8n.pt")  # absolute path, so it works from any folder
-CUSTOM_MODEL = MODEL_DIR / "yolov8n_shapes.pt"   # made by train_custom_yolo.py
+DEFAULT_MODEL = str(PROJECT_ROOT / "yolo11n.pt")  # YOLO11 nano; absolute path, so it works from any folder
+CUSTOM_MODEL = MODEL_DIR / "yolo11n_shapes.pt"   # made by train_custom_yolo.py
+# The earlier YOLOv8n models, kept only for the YOLOv8n vs YOLO11n comparison (run_part3_demo.py)
+OLD_MODEL = str(PROJECT_ROOT / "yolov8n.pt")
+OLD_CUSTOM_MODEL = MODEL_DIR / "yolov8n_shapes.pt"
 
 # ===========================================================================
 # Project details shown in the app

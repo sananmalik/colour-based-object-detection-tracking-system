@@ -1,21 +1,21 @@
 """
 train_custom_yolo.py
 --------------------
-Improvement 4 - fine-tune YOLOv8n on our own task.
+Improvement 4 - fine-tune YOLO11n on our own task.
 
-The COCO-trained YOLOv8n knows 80 everyday classes (person, car, ...) but has
+The COCO-trained YOLO11n knows 80 everyday classes (person, car, ...) but has
 never seen flat coloured circles, squares and triangles, so it scores badly on
 our synthetic test scenes. That comparison is unfair to YOLO. Here we build a
 small labelled dataset of the SAME kind of scenes (different random seeds from
-the test set) and fine-tune YOLOv8n on it with transfer learning:
+the test set) and fine-tune YOLO11n on it with transfer learning:
 
     1. generate N training + M validation scenes with evaluation.make_scene()
        (random lighting conditions and cluttered backgrounds are mixed in)
     2. write them in YOLO format: images/*.jpg + labels/*.txt
        (one line per object: class x_centre y_centre width height, all 0-1)
-    3. start from the pre-trained yolov8n.pt weights and train for a few
+    3. start from the pre-trained yolo11n.pt weights and train for a few
        epochs on CPU (only the image size, epochs and batch are changed)
-    4. copy the best weights to models/yolov8n_shapes.pt
+    4. copy the best weights to models/yolo11n_shapes.pt
 
 Classes = the four shapes. The colour is still found by K-Means, exactly as
 for the COCO model, so the two YOLO variants differ only in the detector.
@@ -41,13 +41,13 @@ import cv2
 import numpy as np
 
 import evaluation as ev
-from config import DEFAULT_MODEL, MODEL_DIR, PROJECT_ROOT
+from config import CUSTOM_MODEL, DEFAULT_MODEL, MODEL_DIR, PROJECT_ROOT
 from utils import setup_logging
 
 DATA_DIR = PROJECT_ROOT / "datasets" / "shapes"
 
 log = logging.getLogger(__name__)
-CUSTOM_WEIGHTS = MODEL_DIR / "yolov8n_shapes.pt"
+CUSTOM_WEIGHTS = CUSTOM_MODEL
 CLASSES = list(ev.SHAPES)  # ["circle", "square", "rectangle", "triangle"]
 
 
@@ -92,7 +92,7 @@ def build_dataset(n_train: int = 400, n_val: int = 80) -> Path:
 
 
 def train(epochs: int = 25, imgsz: int = 416, n_train: int = 400, n_val: int = 80) -> Path:
-    """Fine-tune yolov8n.pt and copy the best weights to models/yolov8n_shapes.pt."""
+    """Fine-tune yolo11n.pt and copy the best weights to models/yolo11n_shapes.pt."""
     from ultralytics import YOLO
 
     yaml = build_dataset(n_train, n_val)
@@ -111,7 +111,7 @@ def train(epochs: int = 25, imgsz: int = 416, n_train: int = 400, n_val: int = 8
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Fine-tune YOLOv8n on synthetic coloured-shape scenes")
+    ap = argparse.ArgumentParser(description="Fine-tune YOLO11n on synthetic coloured-shape scenes")
     ap.add_argument("--epochs", type=int, default=25)
     ap.add_argument("--imgsz", type=int, default=416)
     ap.add_argument("--train", type=int, default=400, help="number of training images")

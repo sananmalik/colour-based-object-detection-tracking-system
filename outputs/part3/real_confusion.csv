@@ -18,15 +18,14 @@ HSV adaptive,orange,missed,1
 HSV adaptive,yellow,missed,1
 HSV adaptive,green,missed,1
 HSV adaptive,purple,missed,1
-YOLOv8n + K-Means,yellow,yellow,1
-YOLOv8n + K-Means,orange,orange,1
-YOLOv8n + K-Means,orange,missed,1
-YOLOv8n + K-Means,yellow,missed,1
-YOLOv8n + K-Means,green,missed,2
-YOLOv8n + K-Means,purple,missed,1
-YOLOv8n + K-Means (LAB naming),yellow,yellow,1
-YOLOv8n + K-Means (LAB naming),orange,brown,1
-YOLOv8n + K-Means (LAB naming),orange,missed,1
-YOLOv8n + K-Means (LAB naming),yellow,missed,1
-YOLOv8n + K-Means (LAB naming),green,missed,2
-YOLOv8n + K-Means (LAB naming),purple,missed,1
+YOLO11n + K-Means,yellow,yellow,1
+YOLO11n + K-Means,orange,orange,2
+YOLO11n + K-Means,yellow,orange,1
+YOLO11n + K-Means,green,missed,2
+YOLO11n + K-Means,purple,missed,1
+YOLO11n + K-Means (LAB naming),yellow,brown,1
+YOLO11n + K-Means (LAB naming),orange,brown,1
+YOLO11n + K-Means (LAB naming),orange,orange,1
+YOLO11n + K-Means (LAB naming),yellow,yellow,1
+YOLO11n + K-Means (LAB naming),green,missed,2
+YOLO11n + K-Means (LAB naming),purple,missed,1

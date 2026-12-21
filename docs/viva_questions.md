@@ -40,16 +40,16 @@ It was 100 % correct on our synthetic shapes, but it gives meaningless labels on
 **9. How does your tracker work, and when does it fail?**
 Each frame, every detection is matched to the nearest existing track of the same colour, within 80 px. Unmatched detections get a new ID, and tracks missing for more than 10 frames are deleted. Each track keeps its recent centroids, and drawing them gives the motion trail. It fails when two same-coloured objects cross or when an object is hidden for a long time. A Kalman filter or SORT/DeepSORT would fix that.
 
-**10. What is YOLO, and why did you choose YOLOv8n?**
-YOLO is a single-stage CNN detector: one pass through the network predicts all the boxes and classes, so it is fast. We chose the *nano* version (about 3.2 M parameters, 6 MB) because it runs on a laptop CPU, at about 31 FPS at 640 px in our test. It is pre-trained on COCO's 80 classes, so we didn't need to train it.
+**10. What is YOLO, and why did you choose YOLO11n?**
+YOLO is a single-stage CNN detector: one pass through the network predicts all the boxes and classes, so it is fast. We chose the *nano* version (about 2.6 M parameters, 5.4 MB) because it runs on a laptop CPU, at about 25 FPS at 640 px on our test CPU. YOLO11n replaced YOLOv8n: it is 17 % smaller, just as fast, and its pre-trained model finds more objects. It is pre-trained on COCO's 80 classes, so we didn't need to train it.
 
 **11. How do you find the colour of an object detected by YOLO?**
 We take the central 60 % of the box (to avoid background), resize it to 40×40 pixels and run **K-Means with k = 3**, written in NumPy. The largest cluster is the dominant colour. We convert its centre to HSV and name it from hue, saturation and value. If the largest cluster is gray or black (windows, tyres) and a coloured cluster holds at least 25 % of the pixels, we report the coloured one.
 
 **12. Which method is better, classical or YOLO?**
 It depends on the job.
-- **Classical** is about **6× faster** (≈200 vs ≈31 FPS). It needs no training and finds *any* object of a chosen colour, with F1 = 1.00 on clean scenes. But clutter fools it (F1 = 0.36).
-- **YOLO** knows *what* things are and kept finding 88–100 % of objects in real photos when lighting changed. But it knows only the 80 COCO classes (it called our red circle a "frisbee"), and its colour labels change with lighting.
+- **Classical** is about **6× faster** (≈150 vs ≈25 FPS on our test CPU). It needs no training and finds *any* object of a chosen colour, with F1 = 1.00 on clean scenes. But clutter fools it (F1 = 0.36).
+- **YOLO** knows *what* things are and kept finding 58–100 % of objects in real photos when lighting changed. But it knows only the 80 COCO classes (it finds only about 40 % of our circles and triangles), and its colour labels change with lighting.
 
 The best system is a hybrid: YOLO for *what*, HSV with white balance for *colour*.
 
@@ -94,7 +94,7 @@ Multiple Object Tracking Accuracy = 1 − (missed + false positives + ID switche
 CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 94 % of objects against 57 % for the HSV rules. In the other conditions the HSV rules were better, because paler colours land nearer the wrong prototype.
 
 **22. Did ONNX make YOLO faster?**
-No. On our CPU it was 41 ms per frame against 32 ms for PyTorch. Modern PyTorch is already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input. Running YOLO only every 2nd frame (with the Kalman filter predicting in between) gave a real speed-up: 46 instead of 31 FPS.
+No. On our CPU it was 47.5 ms per frame against 40 ms for PyTorch. Modern PyTorch is already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input. Running YOLO only every 2nd frame (with the Kalman filter predicting in between) gave a real speed-up: 40 instead of 25 FPS.
 
 ---
 

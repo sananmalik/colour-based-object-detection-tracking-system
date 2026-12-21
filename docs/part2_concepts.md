@@ -83,9 +83,9 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 
 ## B) Deep-learning approach
 
-### 7. YOLOv8n (`YOLODetector`)
+### 7. YOLO11n (`YOLODetector`)
 - **YOLO = "You Only Look Once".** One forward pass of a CNN predicts every box and class at once. That makes it a **single-stage detector**, faster than two-stage detectors like Faster R-CNN.
-- **v8n = "nano"**: about 3.2 M parameters and a 6 MB file, small enough to run on a laptop CPU. It is pre-trained on **COCO**, which has 80 classes (person, car, bus, bottle, orange, …).
+- **11n = "nano"**: about 2.6 M parameters and a 6 MB file, small enough to run on a laptop CPU. It is pre-trained on **COCO**, which has 80 classes (person, car, bus, bottle, orange, …).
 - The output for each object is a **class**, a **confidence** score (0–1) and a **box**. Boxes with confidence below `conf` (0.35) are dropped. **NMS** (non-maximum suppression) removes duplicate overlapping boxes.
 - On our CPU it took about **30–60 ms per image**. On your laptop, see Part 3.
 
@@ -107,7 +107,7 @@ After labelling, we keep only the detections whose colour is in the user's list,
 
 ## Classical vs. YOLO: first observations (measured properly in Part 3)
 
-| | Classical HSV | YOLOv8n + K-Means |
+| | Classical HSV | YOLO11n + K-Means |
 |---|---|---|
 | What it finds | *Any* object of a chosen colour | Only the 80 COCO classes |
 | Knows *what* the object is | No | Yes (car, bottle, person) |

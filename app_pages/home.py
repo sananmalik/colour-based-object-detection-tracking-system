@@ -32,7 +32,7 @@ def render(inp: dict) -> None:
         ("Preprocessing", "Resizing, Gaussian blur, optional enhancement"),
         ("Colour space", "BGR to HSV conversion"),
         ("Segmentation", "HSV thresholding and morphology"),
-        ("Detection", "Contours and moments, or YOLOv8n"),
+        ("Detection", "Contours and moments, or YOLO11n"),
         ("Output", "Labels, counts, tracks, metrics"),
     ])
     ui.section_header("Current input and project modules")
@@ -45,7 +45,7 @@ def render(inp: dict) -> None:
             {"Page": "Colour Spaces", "Content": "Channels, histograms, equalization, from-scratch code"},
             {"Page": "Enhancement", "Content": "Gamma, stretching, CLAHE, white balance, filters, pseudo-colour"},
             {"Page": "Colour Detection", "Content": "HSV thresholding, morphology, contours, shapes, tracking"},
-            {"Page": "YOLO Detection", "Content": "YOLOv8n with K-Means dominant colour and filtering"},
+            {"Page": "YOLO Detection", "Content": "YOLO11n with K-Means dominant colour and filtering"},
             {"Page": "Comparison", "Content": "Accuracy, speed and robustness of all methods"},
             {"Page": "About", "Content": "Team, course details and technologies"},
         ], ["Page", "Content"], title="Project modules")

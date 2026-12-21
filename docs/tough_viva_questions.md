@@ -15,7 +15,7 @@ The basic questions are in [`viva_guide.md`](viva_guide.md) (90 questions) and [
 
 **Answer:** The training and test images are different images: training uses seeds 20000 and up, testing uses seeds 100, 1100 and 2100. So it is not the *same* data. But it is the *same distribution*: the same generator, shapes, sizes and backgrounds. So F1 = 1.00 shows that the network learned this task. It does **not** show real-world accuracy. We say this in the README and the report. The honest real-world test is the hand-labelled photos, and we have labelled only one so far, so we call those numbers indicative.
 
-The fine-tuned model is also not perfect everywhere: low light 0.56, colour cast 0.70, and tracking MOTA 0.68 (it misses partly hidden objects).
+The fine-tuned model is also not perfect everywhere: low light 0.57 and colour cast 0.70, and in tracking it misses more partly hidden objects than colour thresholding (351 against 136 misses).
 
 **Follow-up:** *"How would you test it properly?"* Label 30 or more real photos taken in different places and lighting, and never use them for training or tuning. Report precision, recall and IoU on them, with a confusion matrix. `annotate.py` and Table 7 already do this; we only need more photos.
 
@@ -37,7 +37,7 @@ It matters in practice: the line counter needs stable IDs, and near the occluder
 
 ---
 
-### 3. "YOLO + Kalman on every 2nd frame has a higher MOTA (0.70) than on every frame (0.68). How can doing less work give a better result?"
+### 3. "YOLO + Kalman on every 2nd frame has a higher MOTA (0.88) than on every frame (0.87). How can doing less work give a better result?"
 
 **Why it is hard:** it sounds like a bug.
 
@@ -45,7 +45,7 @@ It matters in practice: the line counter needs stable IDs, and near the occluder
 - **Every frame:** `update()` returns only the real detections. If YOLO misses an object in a frame (it often does for partly hidden objects), that frame has no box for it, which counts as a miss.
 - **Every 2nd frame:** on the skipped frames, `predict_only()` outputs a predicted box for every track that was seen recently (missing ≤ 2 frames), *including* objects YOLO just missed. Those predicted boxes fill gaps.
 
-The numbers match this: misses fell from 967 to 860, false positives rose from 6 to 59 (predictions for objects that had really left), and ID switches fell from 35 to 27. The fine-tuned YOLO misses many objects (967), so filling gaps helps more than the extra false positives hurt.
+The numbers match this: misses fell from 351 to 258, false positives rose from 41 to 102 (predictions for objects that had really left), and ID switches stayed about the same (28 → 29). The fine-tuned YOLO misses many half-hidden objects, so filling gaps helps a little more than the extra false positives hurt. The gain is small (0.01). With the older YOLOv8n, which missed far more (967), the gain was bigger (0.68 → 0.70).
 
 With the classical detector, which rarely misses, skipping frames *lowers* MOTA (0.87 → 0.85). So the effect depends on the detector.
 
@@ -53,7 +53,7 @@ With the classical detector, which rarely misses, skipping frames *lowers* MOTA 
 
 ---
 
-### 4. "In low light, fine-tuned YOLO has precision = recall = 0.56. Explain exactly why they are equal."
+### 4. "In low light, fine-tuned YOLO has precision = recall = 0.57. Explain exactly why they are equal."
 
 **Why it is hard:** you must reason from the definitions, not memorise.
 

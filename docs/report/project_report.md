@@ -9,9 +9,9 @@ Special lines:
 
 # Abstract {.unnumbered}
 
-Detecting and tracking objects by colour is simple and fast, but very sensitive to lighting, shadows and cluttered backgrounds. This project builds and compares two pipelines that run on an ordinary laptop CPU. The classical pipeline uses HSV thresholding with optional adaptive thresholds, morphology, contour analysis, a noise-aware clutter filter and a Kalman-filter tracker. The deep-learning pipeline uses YOLOv8n, pre-trained and fine-tuned, and names each object's colour with K-Means clustering in CIELAB. A colour processing module demonstrates colour spaces, equalization, enhancement, filtering and pseudo-colouring, with key operations written from scratch and verified against OpenCV, and everything is available in a Streamlit interface. On synthetic scenes with exact ground truth, under seven conditions and three runs, HSV kept F1 = 0.86 in bright light where RGB fell to 0.00. Adaptive thresholds raised low-light F1 from 0.32 to 1.00, white balance with CLAHE raised colour-cast F1 from 0.68 to 0.96, and the clutter filter roughly doubled F1 on clutter (0.36 to 0.67), where the fine-tuned YOLO reached 1.00. The Kalman tracker reduced identity switches from 30 to 13. The classical pipeline ran at about 200 frames per second against 31 for YOLOv8n. The two approaches are complementary, and a hybrid is recommended.
+Detecting and tracking objects by colour is simple and fast, but very sensitive to lighting, shadows and cluttered backgrounds. This project builds and compares two pipelines that run on an ordinary laptop CPU. The classical pipeline uses HSV thresholding with optional adaptive thresholds, morphology, contour analysis, a noise-aware clutter filter and a Kalman-filter tracker. The deep-learning pipeline uses YOLO11n, pre-trained and fine-tuned, and names each object's colour with K-Means clustering in CIELAB. A colour processing module demonstrates colour spaces, equalization, enhancement, filtering and pseudo-colouring, with key operations written from scratch and verified against OpenCV, and everything is available in a Streamlit interface. On synthetic scenes with exact ground truth, under seven conditions and three runs, HSV kept F1 = 0.86 in bright light where RGB fell to 0.00. Adaptive thresholds raised low-light F1 from 0.32 to 1.00, white balance with CLAHE raised colour-cast F1 from 0.68 to 0.96, and the clutter filter roughly doubled F1 on clutter (0.36 to 0.67), where the fine-tuned YOLO reached 1.00. The Kalman tracker reduced identity switches from 30 to 13. The classical pipeline ran about six times faster than YOLO11n on a CPU. Replacing YOLOv8n with YOLO11n gave a 17 % smaller model at the same speed, a much better pre-trained detector and better tracking of partly hidden objects. The two approaches are complementary, and a hybrid is recommended.
 
-**Keywords:** colour image processing, HSV, CIELAB, morphology, object tracking, Kalman filter, YOLOv8, K-Means.
+**Keywords:** colour image processing, HSV, CIELAB, morphology, object tracking, Kalman filter, YOLO11, K-Means.
 
 # Introduction
 
@@ -25,7 +25,7 @@ Colour is a strong cue for finding objects: a robot can pick red parts from a co
 
 1. **Part 1:** demonstrate colour spaces, histogram equalization, enhancement, noise filtering and pseudo-colouring, and implement key operations from scratch.
 2. **Part 2A:** detect, label, count and track objects of six colours with HSV thresholding, morphology and contours.
-3. **Part 2B:** detect objects with YOLOv8n and name their dominant colour with K-Means ("Blue Bus").
+3. **Part 2B:** detect objects with YOLO11n and name their dominant colour with K-Means ("Blue Bus").
 4. **Part 3:** compare the methods by accuracy, tracking quality and speed under seven conditions, and improve the weaknesses found.
 5. **Part 4:** make every function usable through a graphical interface.
 
@@ -41,7 +41,7 @@ The system runs on a CPU only, detects six colours (red, orange, yellow, green, 
 
 **Tracking.** The Kalman filter [18] predicts each object's position and velocity and corrects the prediction with new measurements. SORT [15] combined it with optimal assignment by the Hungarian algorithm, and ByteTrack [19] also matches low-confidence detections. Tracking is commonly evaluated with the CLEAR-MOT metrics [20].
 
-**Deep learning and clustering.** One-stage detectors such as YOLO [12] predict all boxes in one network pass; YOLOv8n [13] is small enough for a CPU and is pre-trained on COCO [14]. Transfer learning adapts such a network to new classes with little data. K-Means [10], [11] with k-means++ initialisation [16] finds the main colours of a region.
+**Deep learning and clustering.** One-stage detectors such as YOLO [12] predict all boxes in one network pass; YOLO11n [13] is small enough for a CPU and is pre-trained on COCO [14]. Transfer learning adapts such a network to new classes with little data. K-Means [10], [11] with k-means++ initialisation [16] finds the main colours of a region.
 
 **Our contribution.** Classical and deep-learning detectors are rarely compared on the same data. This work evaluates both on identical scenes and conditions with repeated runs, measures each improvement in an ablation study, gives the deep-learning pipeline a fair test by fine-tuning it, and verifies from-scratch implementations automatically against OpenCV.
 
@@ -49,7 +49,7 @@ The system runs on a CPU only, detects six colours (red, orange, yellow, green, 
 
 ## System Overview
 
-The system has four parts sharing one Python code base ([@fig:arch]). The input (image, video or webcam) can optionally be altered by a simulated lighting condition, processed by either pipeline, and tracked, counted and displayed. It is built with OpenCV, NumPy, Matplotlib, Streamlit, Plotly and Ultralytics YOLOv8 (PyTorch). The main modules are `colour_processing.py` (Part 1), `classical_detection.py` (Part 2A), `yolo_detection.py` (Part 2B), `tracking.py` and `counting.py`, `evaluation.py` (Part 3) and `app.py` (Part 4); all settings are kept in `config.py`, and 105 automated tests run on every change. Timings were measured on an Intel Xeon CPU at 2.30 GHz without a GPU.
+The system has four parts sharing one Python code base ([@fig:arch]). The input (image, video or webcam) can optionally be altered by a simulated lighting condition, processed by either pipeline, and tracked, counted and displayed. It is built with OpenCV, NumPy, Matplotlib, Streamlit, Plotly and Ultralytics YOLO11 (PyTorch). The main modules are `colour_processing.py` (Part 1), `classical_detection.py` (Part 2A), `yolo_detection.py` (Part 2B), `tracking.py` and `counting.py`, `evaluation.py` (Part 3) and `app.py` (Part 4); all settings are kept in `config.py`, and 105 automated tests run on every change. Timings were measured on an Intel Xeon CPU at 2.30 GHz without a GPU.
 
 FIG fig:arch | architecture.png | 80 | System architecture. Both pipelines share the input, tracking, counting and output stages.
 
@@ -88,9 +88,9 @@ Each frame, all tracks are predicted, a cost matrix of prediction–detection di
 
 ## Deep-Learning Detection (Part 2B)
 
-YOLOv8n (about 3.2 million parameters) runs on the CPU with confidence 0.35 and input size 640, returning a class, confidence and box per object after non-maximum suppression. For each box, the central 60 % is resized to 40 × 40 pixels and converted to CIELAB, where distance matches perceived colour difference. Our NumPy K-Means (k = 3, k-means++ initialisation, best of three attempts) clusters the pixels, and the largest cluster gives the colour, unless it is white, gray or black and a chromatic cluster holds at least 25 % of the pixels. The colour is named by HSV hue rules or by the nearest CIELAB reference, giving labels such as "Blue Bus".
+YOLO11n (about 2.6 million parameters) runs on the CPU with confidence 0.35 and input size 640, returning a class, confidence and box per object after non-maximum suppression. For each box, the central 60 % is resized to 40 × 40 pixels and converted to CIELAB, where distance matches perceived colour difference. Our NumPy K-Means (k = 3, k-means++ initialisation, best of three attempts) clusters the pixels, and the largest cluster gives the colour, unless it is white, gray or black and a chromatic cluster holds at least 25 % of the pixels. The colour is named by HSV hue rules or by the nearest CIELAB reference, giving labels such as "Blue Bus".
 
-Because the COCO model cannot recognise our synthetic test shapes, YOLOv8n was also **fine-tuned** from its COCO weights on 400 generated training scenes and 80 validation scenes (seeds separate from the test seeds), for 25 epochs at 416 pixels on the CPU. The colour still comes from K-Means.
+Because the COCO model cannot recognise our synthetic test shapes, YOLO11n was also **fine-tuned** from its COCO weights on 400 generated training scenes and 80 validation scenes (seeds separate from the test seeds), for 25 epochs at 416 pixels on the CPU. The colour still comes from K-Means.
 
 ## Evaluation Design (Part 3)
 
@@ -107,7 +107,7 @@ TAB tab:conditions | Simulated test conditions.
 
 FIG fig:conditions | ../../outputs/part3/15_condition_examples.png | 85 | The seven test conditions applied to the same synthetic scene.
 
-Six methods were compared: an RGB threshold baseline (the centre of each colour's range ± 60 per channel), the HSV threshold pipeline, HSV with enhancement (Gray-World and CLAHE), HSV improved (adaptive thresholds and clutter filter), YOLOv8n + K-Means with COCO weights (scored on box and colour only) and the fine-tuned YOLOv8n. A detection is a true positive if its IoU with a ground-truth box is at least 0.5 and its colour is correct; precision, recall and F1 = 2PR / (P + R) follow. Each experiment uses 40 scenes per condition and is repeated on three independent test sets (mean ± standard deviation). Tracking was evaluated on five generated videos of 120 frames with six moving balls and an occluding bar, using MOTA = 1 − (misses + false positives + identity switches) / ground-truth objects. Speed is the mean of five timings on 640 × 480 frames.
+Six methods were compared: an RGB threshold baseline (the centre of each colour's range ± 60 per channel), the HSV threshold pipeline, HSV with enhancement (Gray-World and CLAHE), HSV improved (adaptive thresholds and clutter filter), YOLO11n + K-Means with COCO weights (scored on box and colour only) and the fine-tuned YOLO11n. A detection is a true positive if its IoU with a ground-truth box is at least 0.5 and its colour is correct; precision, recall and F1 = 2PR / (P + R) follow. Each experiment uses 40 scenes per condition and is repeated on three independent test sets (mean ± standard deviation). Tracking was evaluated on five generated videos of 120 frames with six moving balls and an occluding bar, using MOTA = 1 − (misses + false positives + identity switches) / ground-truth objects. Speed is the mean of five timings on 640 × 480 frames.
 
 ## Graphical Interface (Part 4)
 
@@ -132,11 +132,11 @@ TAB tab:scratch | From-scratch NumPy implementations against OpenCV (640 × 480 
 
 ## Detection Examples
 
-On a synthetic scene the classical pipeline found all nine objects with the correct colour and shape ([@fig:pipeline]). On a real photograph of fruit it found the colour regions, but the shape labels were meaningless ("Yellow Pentagon"), because the shape rules are designed for flat geometric shapes ([@fig:classical]). YOLOv8n with K-Means gave useful labels on real photographs, such as "Blue Bus" and "Orange Orange", with tight boxes ([@fig:yolo]). It also showed typical failures: a red circle was called "Red Frisbee", the nearest COCO class, most synthetic shapes were not detected at all, and a lemon was labelled "Yellow Orange" (right colour, wrong class).
+On a synthetic scene the classical pipeline found all nine objects with the correct colour and shape ([@fig:pipeline]). On a real photograph of fruit it found the colour regions, but the shape labels were meaningless ("Yellow Pentagon"), because the shape rules are designed for flat geometric shapes ([@fig:classical]). YOLO11n with K-Means gave useful labels on real photographs, such as "Blue Bus" and "Orange Orange", with tight boxes ([@fig:yolo]). It also showed typical failures: a red circle was called "Red Frisbee", the nearest COCO class, most synthetic shapes were not detected at all, and a lemon was labelled "Yellow Orange" (right colour, wrong class).
 
 FIG fig:classical | ../../outputs/part2/10_classical_detection.png | 85 | Classical detection with colour masks, labels and counts on a synthetic scene (top) and a real photograph of fruit (bottom).
 
-FIG fig:yolo | ../../outputs/part2/12_yolo_colour.png | 92 | YOLOv8n (COCO) with the dominant colour from K-Means on real photographs and a synthetic scene.
+FIG fig:yolo | ../../outputs/part2/12_yolo_colour.png | 92 | YOLO11n (COCO) with the dominant colour from K-Means on real photographs and a synthetic scene.
 
 ## Accuracy under Different Conditions
 
@@ -146,13 +146,13 @@ TAB tab:f1 | F1 score by condition (mean ± standard deviation over three runs o
 
 | Condition | RGB | HSV | HSV + enh. | HSV improved | YOLO (COCO) | YOLO fine-tuned |
 |---|---|---|---|---|---|---|
-| normal | 0.82 ± 0.01 | **1.00** ± 0.00 | **1.00** ± 0.00 | 0.97 ± 0.01 | 0.11 ± 0.01 | **1.00** ± 0.00 |
-| low light | 0.00 ± 0.00 | 0.32 ± 0.01 | 0.68 ± 0.01 | **1.00** ± 0.00 | 0.01 ± 0.01 | 0.56 ± 0.02 |
-| bright light | 0.00 ± 0.00 | **0.86** ± 0.02 | 0.84 ± 0.01 | **0.86** ± 0.01 | 0.14 ± 0.01 | 0.82 ± 0.02 |
-| shadow | 0.37 ± 0.03 | 0.96 ± 0.01 | 0.95 ± 0.01 | **0.97** ± 0.01 | 0.09 ± 0.01 | 0.94 ± 0.01 |
-| colour cast | 0.60 ± 0.03 | 0.68 ± 0.04 | **0.96** ± 0.01 | 0.63 ± 0.02 | 0.04 ± 0.01 | 0.70 ± 0.05 |
-| noise | 0.83 ± 0.01 | **1.00** ± 0.00 | 0.88 ± 0.01 | 0.96 ± 0.01 | 0.00 ± 0.01 | 0.97 ± 0.02 |
-| cluttered | 0.30 ± 0.01 | 0.36 ± 0.01 | 0.34 ± 0.00 | 0.67 ± 0.02 | 0.11 ± 0.02 | **1.00** ± 0.00 |
+| normal | 0.82 ± 0.01 | **1.00** ± 0.00 | **1.00** ± 0.00 | 0.97 ± 0.01 | 0.56 ± 0.02 | **1.00** ± 0.00 |
+| low light | 0.00 ± 0.00 | 0.32 ± 0.01 | 0.68 ± 0.01 | **1.00** ± 0.00 | 0.04 ± 0.02 | 0.57 ± 0.02 |
+| bright light | 0.00 ± 0.00 | **0.86** ± 0.02 | 0.84 ± 0.01 | **0.86** ± 0.01 | 0.45 ± 0.02 | 0.82 ± 0.02 |
+| shadow | 0.37 ± 0.03 | 0.96 ± 0.01 | 0.95 ± 0.01 | **0.97** ± 0.01 | 0.49 ± 0.03 | 0.94 ± 0.01 |
+| colour cast | 0.60 ± 0.03 | 0.68 ± 0.04 | **0.96** ± 0.01 | 0.63 ± 0.02 | 0.26 ± 0.00 | 0.70 ± 0.05 |
+| noise | 0.83 ± 0.01 | **1.00** ± 0.00 | 0.88 ± 0.01 | 0.96 ± 0.01 | 0.03 ± 0.01 | 0.97 ± 0.01 |
+| cluttered | 0.30 ± 0.01 | 0.36 ± 0.01 | 0.34 ± 0.00 | 0.67 ± 0.02 | 0.01 ± 0.00 | **1.00** ± 0.00 |
 
 FIG fig:f1 | ../../outputs/part3/17_f1_by_condition.png | 92 | F1 score of each method in each condition, with error bars over three runs.
 
@@ -162,7 +162,7 @@ FIG fig:hsvrgb | ../../outputs/part3/16_hsv_vs_rgb_brightness.png | 92 | Hue and
 
 **Improvements.** Adaptive thresholds raised low-light F1 from 0.32 to 1.00, white balance with CLAHE raised colour-cast F1 from 0.68 to 0.96, and the clutter filter roughly doubled F1 on clutter by raising precision from 0.23 to 0.64.
 
-**YOLO.** The COCO model scored only 0.00–0.14 because the shapes are not COCO classes (recall 0.06, precision 1.00 on normal scenes). After fine-tuning it reached 1.00 on normal and cluttered scenes, recognising objects by shape rather than colour alone, but only 0.56 in low light, where it found every object but the HSV naming of dark pixels was wrong in 43 % of cases ([@tab:naming]).
+**YOLO.** The COCO model scored 0.56 on normal scenes (precision 0.98, recall 0.39) and almost zero under noise and clutter, because the shapes are not COCO classes. After fine-tuning it reached 1.00 on normal and cluttered scenes, recognising objects by shape rather than colour alone, but only 0.57 in low light, where it found every object but the HSV naming of dark pixels was wrong in 43 % of cases ([@tab:naming]).
 
 ## Ablation Study and Colour Naming
 
@@ -192,34 +192,50 @@ TAB tab:naming | Colour naming accuracy given the true box (% correct).
 
 ## Tracking and Counting
 
-The Kalman tracker reduced identity switches from 30 to 13 ([@tab:tracking]). MOTA was unchanged (0.87) because misses and false positives come from the shared detector. Detecting on every second frame and using the Kalman prediction in between almost doubled the speed for a loss of 0.02 MOTA. The fine-tuned YOLO missed many partly hidden balls, as it was trained only on fully visible shapes. Stable identities matter for counting: with the counting line near the occluding bar, the Kalman tracker counted 21 of 28 crossings and the centroid tracker only 7.
+The Kalman tracker reduced identity switches from 30 to 13 ([@tab:tracking]). MOTA was unchanged (0.87) because misses and false positives come from the shared detector. Detecting on every second frame and using the Kalman prediction in between almost doubled the speed for a loss of 0.02 MOTA. The fine-tuned YOLO11n reached the same MOTA (0.87) with far fewer false positives, but missed more partly hidden balls, as it was trained only on fully visible shapes; with YOLO, detecting every second frame slightly raised MOTA (0.88) because the Kalman prediction filled some of those gaps. Stable identities matter for counting: with the counting line near the occluding bar, the Kalman tracker counted 21 of 28 crossings and the centroid tracker only 7.
 
 TAB tab:tracking | Tracking on five synthetic videos with an occluding bar (3150 ground-truth objects).
 
 | Method | MOTA | ID switches | Misses | False pos. | FPS |
 |---|---|---|---|---|---|
-| Centroid tracker | 0.87 | 30 | 136 | 251 | 238 |
-| **Kalman tracker** | 0.87 | **13** | 136 | 251 | 261 |
-| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 467 |
-| YOLO fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 39 |
-| YOLO fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 41 |
+| Centroid tracker | 0.87 | 30 | 136 | 251 | 227 |
+| **Kalman tracker** | 0.87 | **13** | 136 | 251 | 209 |
+| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 423 |
+| YOLO fine-tuned + ByteTrack | 0.85 | 36 | 390 | 34 | 28 |
+| YOLO fine-tuned + Kalman | 0.87 | 28 | 351 | 41 | 31 |
+| YOLO fine-tuned + Kalman, every 2nd | 0.88 | 29 | 258 | 102 | 59 |
 
 ## Speed, Noise and Real Photographs
 
-The classical pipeline with six colours ran six times faster than YOLOv8n at 640 pixels ([@tab:speed]). A 320-pixel input or running YOLO on every second frame reached 46–67 FPS, while ONNX Runtime was slower than PyTorch on this CPU. The network takes over 90 % of YOLO's time (28.5 ms); our K-Means colour step adds about 1 ms.
+The classical pipeline with six colours ran six times faster than YOLO11n at 640 pixels ([@tab:speed]). A 320-pixel input or running YOLO on every second frame reached 40–66 FPS, while ONNX Runtime was slower than PyTorch on this CPU. The network takes about 85 % of YOLO's time (44 ms); our K-Means colour step adds about 1 ms per box. All timings were made on a 2.3 GHz, four-core cloud CPU; a faster laptop gives higher numbers with similar ratios.
 
 TAB tab:speed | Processing speed on the CPU (640 × 480 frames, mean of five timings).
 
 | Method | ms / frame | FPS | Method | ms / frame | FPS |
 |---|---|---|---|---|---|
-| Classical, 6 colours | 4.9 | 203 | YOLOv8n 320 + K-Means | 15.0 | 67 |
-| + Kalman tracking, drawing | 6.8 | 147 | YOLOv8n 640, every 2nd frame | 21.7 | 46 |
-| Classical improved | 9.2 | 109 | YOLOv8n 640 + K-Means | 32.4 | 31 |
-| Classical + enhancement | 16.0 | 62 | YOLOv8n 640, ONNX Runtime | 40.9 | 24 |
+| Classical, 6 colours | 6.6 | 152 | YOLO11n 320 + K-Means | 15.1 | 66 |
+| + Kalman tracking, drawing | 7.6 | 132 | YOLO11n 640, every 2nd frame | 25.2 | 40 |
+| Classical improved | 10.8 | 92 | YOLO11n 640 + K-Means | 40.2 | 25 |
+| Classical + enhancement | 21.3 | 47 | YOLO11n 640, ONNX Runtime | 47.5 | 21 |
 
 With the detector's own blur switched off, a median pre-filter kept F1 ≥ 0.99 for Gaussian noise up to σ = 60 and salt-and-pepper noise up to 60 %, whereas the bilateral filter failed on strong noise (F1 = 0.00 at 40 % salt-and-pepper) because it keeps pixels that differ strongly from their neighbours.
 
-On three real photographs, adaptive thresholds kept 54 % of the objects in low light where fixed thresholds kept none, and enhancement kept 92 % under a colour cast against 21 %. YOLO kept 88–100 % of its boxes in every condition, but many changed colour name. On one hand-labelled photograph (7 objects), HSV thresholding reached F1 = 0.62 and YOLO 0.44, while YOLO's boxes fitted more tightly (mean IoU 0.95 against 0.73). One photograph is too small a sample for firm conclusions.
+On three real photographs, adaptive thresholds kept 54 % of the objects in low light where fixed thresholds kept none, and enhancement kept 92 % under a colour cast against 21 %. YOLO kept 92–100 % of its boxes in bright light, shadow and colour cast (58–67 % in low light and noise), but many changed colour name. On one hand-labelled photograph (7 objects), HSV thresholding reached F1 = 0.62 and YOLO 0.55, while YOLO's boxes fitted more tightly (mean IoU 0.89 against 0.73). One photograph is too small a sample for firm conclusions.
+
+## Model Upgrade: YOLOv8n to YOLO11n
+
+The project first used YOLOv8n and was then upgraded to YOLO11n [13]. Both were tested on the same scenes and fine-tuned the same way ([@fig:upgrade], [@tab:upgrade]). YOLO11n has 17 % fewer parameters and runs at the same speed. Its pre-trained COCO model finds many more of our shapes (mean F1 0.07 → 0.25) and 12 instead of 8 objects on the three real photographs. After fine-tuning both models score exactly the same F1: both find every object, so the remaining errors come from the shared colour-naming step. The clearest gain is in tracking, where the fine-tuned YOLO11n missed far fewer partly hidden balls (967 → 351) and MOTA rose from 0.68 to 0.87.
+
+FIG fig:upgrade | ../../outputs/part3/28_yolo_upgrade.png | 92 | F1 of YOLOv8n and YOLO11n, pre-trained (COCO) and fine-tuned, on the same scenes.
+
+TAB tab:upgrade | YOLOv8n against YOLO11n (one run; speed at 640 px for COCO and 416 px for fine-tuned models).
+
+| Model | Parameters | ms / frame | Mean F1 | Real-photo objects | Tracking MOTA |
+|---|---|---|---|---|---|
+| YOLOv8n (COCO) | 3.16 M | 43.3 | 0.07 | 8 | – |
+| **YOLO11n (COCO)** | **2.62 M** | 43.0 | **0.25** | **12** | – |
+| YOLOv8n fine-tuned | 3.14 M | 41.2 | 0.86 | – | 0.68 |
+| **YOLO11n fine-tuned** | **2.61 M** | **37.4** | 0.86 | – | **0.87** |
 
 ## Discussion
 
@@ -229,7 +245,7 @@ TAB tab:summary | Which method to use when.
 
 | Criterion | Better method | Criterion | Better method |
 |---|---|---|---|
-| Speed | Classical (≈ 200 FPS) | Cluttered background | Fine-tuned YOLO (1.00) |
+| Speed | Classical (≈ 6× faster) | Cluttered background | Fine-tuned YOLO (1.00) |
 | Low light | HSV + adaptive (1.00) | Colour names in the dark | CIELAB (94 %) |
 | Colour cast | HSV + enhancement (0.96) | Keeping identities | Kalman tracker |
 | No training, explainable | Classical | Object categories | YOLO only |
@@ -238,7 +254,7 @@ FIG fig:gui | gui_grid.jpg | 78 | The Streamlit interface: Home, Colour Detectio
 
 # Conclusion and Future Work
 
-This project built and compared a classical and a deep-learning system for colour-based object detection and tracking that run in real time on a CPU. All Part 1 operations were demonstrated, confirming that equalization must be applied to brightness only, and our from-scratch code matched OpenCV within ±1. HSV thresholding with morphology found all objects in plain scenes at about 200 FPS and stayed usable in bright light (F1 = 0.86) where RGB failed. YOLOv8n with K-Means gave meaningful labels on real images and, after fine-tuning, reached F1 = 1.00 on cluttered backgrounds. Adaptive thresholds (low light 0.32 → 1.00), white balance with CLAHE (colour cast 0.68 → 0.96), the clutter filter (0.36 → 0.67) and the Kalman tracker (identity switches 30 → 13) each fixed a measured weakness, and the ablation study showed that they must be chosen per condition. Every function is available in the Streamlit interface.
+This project built and compared a classical and a deep-learning system for colour-based object detection and tracking that run in real time on a CPU. All Part 1 operations were demonstrated, confirming that equalization must be applied to brightness only, and our from-scratch code matched OpenCV within ±1. HSV thresholding with morphology found all objects in plain scenes at about 150 FPS on our test CPU and stayed usable in bright light (F1 = 0.86) where RGB failed. YOLO11n with K-Means gave meaningful labels on real images and, after fine-tuning, reached F1 = 1.00 on cluttered backgrounds; compared with YOLOv8n it is 17 % smaller at the same speed and tracks partly hidden objects much better. Adaptive thresholds (low light 0.32 → 1.00), white balance with CLAHE (colour cast 0.68 → 0.96), the clutter filter (0.36 → 0.67) and the Kalman tracker (identity switches 30 → 13) each fixed a measured weakness, and the ablation study showed that they must be chosen per condition. Every function is available in the Streamlit interface.
 
 **Limitations.** Most results come from synthetic scenes and only one real photograph is hand-labelled; the fine-tuned YOLO was trained and tested on the same kind of synthetic images, so its scores are optimistic; colour boundaries were chosen by hand; and the lighting conditions are simulated pixel operations.
 
@@ -258,7 +274,7 @@ This project built and compared a classical and a deep-learning system for colou
 10. J. MacQueen, "Some methods for classification and analysis of multivariate observations," in *Proc. 5th Berkeley Symp.*, 1967, pp. 281–297.
 11. S. Lloyd, "Least squares quantization in PCM," *IEEE Trans. Information Theory*, vol. 28, no. 2, pp. 129–137, 1982.
 12. J. Redmon, S. Divvala, R. Girshick and A. Farhadi, "You only look once: Unified, real-time object detection," in *Proc. IEEE CVPR*, 2016, pp. 779–788.
-13. G. Jocher, A. Chaurasia and J. Qiu, *Ultralytics YOLOv8*, 2023. https://github.com/ultralytics/ultralytics
+13. G. Jocher and J. Qiu, *Ultralytics YOLO11*, 2024. https://github.com/ultralytics/ultralytics
 14. T.-Y. Lin *et al.*, "Microsoft COCO: Common objects in context," in *Proc. ECCV*, 2014, pp. 740–755.
 15. A. Bewley, Z. Ge, L. Ott, F. Ramos and B. Upcroft, "Simple online and realtime tracking," in *Proc. IEEE ICIP*, 2016, pp. 3464–3468.
 16. D. Arthur and S. Vassilvitskii, "k-means++: The advantages of careful seeding," in *Proc. ACM-SIAM SODA*, 2007, pp. 1027–1035.

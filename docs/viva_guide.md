@@ -18,7 +18,7 @@ This one document holds everything needed for the viva: what the project does, h
 4. System architecture
 5. Part 1: colour image processing
 6. Part 2A: classical detection, step by step
-7. Part 2B: YOLOv8 + K-Means colour
+7. Part 2B: YOLO11 + K-Means colour
 8. Tracking and the line counter
 9. Part 3: how we evaluated
 10. Results: the numbers to remember
@@ -50,7 +50,7 @@ Appendix B. The five advanced parts in detail
 
 ## 2. The project in 60 seconds
 
-> "Our system finds objects by their colour, names them, counts them and tracks them in video. We built it in two ways. The **classical** way uses only image processing: convert to HSV, threshold each colour, clean the mask with morphology, find contours, and track the centroids with a Kalman filter. The **deep learning** way uses YOLOv8n to find objects and K-Means to find each object's main colour, giving labels like 'Blue Bus'. We then **compared both scientifically** on generated scenes with known answers under seven conditions: normal, low light, bright light, shadow, colour cast, noise and clutter. The classical method is about six times faster and needs no training, but clutter fools it. YOLO knows *what* an object is, and after fine-tuning it handles clutter, but it is slower and misses partly hidden objects. Everything runs on a laptop CPU and has a Streamlit GUI."
+> "Our system finds objects by their colour, names them, counts them and tracks them in video. We built it in two ways. The **classical** way uses only image processing: convert to HSV, threshold each colour, clean the mask with morphology, find contours, and track the centroids with a Kalman filter. The **deep learning** way uses YOLO11n to find objects and K-Means to find each object's main colour, giving labels like 'Blue Bus'. We then **compared both scientifically** on generated scenes with known answers under seven conditions: normal, low light, bright light, shadow, colour cast, noise and clutter. The classical method is about six times faster and needs no training, but clutter fools it. YOLO knows *what* an object is, and after fine-tuning it handles clutter, but it is slower and misses partly hidden objects. Everything runs on a laptop CPU and has a Streamlit GUI."
 
 The three sentences to remember:
 1. **HSV beats RGB under changing light** because hue stays the same when brightness changes.
@@ -84,7 +84,7 @@ The three sentences to remember:
             +-------------------------------+-------------------------------+
             |                                                               |
    CLASSICAL PIPELINE (Part 2A)                                 DEEP LEARNING PIPELINE (Part 2B)
-   Gaussian blur 5x5                                            YOLOv8n (COCO or fine-tuned)
+   Gaussian blur 5x5                                            YOLO11n (COCO or fine-tuned)
    BGR -> HSV                                                   -> boxes, classes, confidence (NMS)
    [adaptive S_min / V_min]                                     For each box:
    inRange per colour (red = 2 ranges)                            central 60 %, resize 40x40, -> LAB
@@ -175,12 +175,12 @@ People can tell apart about 30 gray levels but thousands of colours. Pseudo-colo
 
 ---
 
-## 7. Part 2B: YOLOv8 + K-Means colour
+## 7. Part 2B: YOLO11 + K-Means colour
 
 ### 7.1 YOLO
 - **YOLO = "You Only Look Once"**: a **single-stage** CNN detector. One forward pass predicts all boxes, classes and confidences, so it is fast. (Two-stage detectors such as Faster R-CNN first propose regions, then classify them.)
-- **YOLOv8n** = nano version: about **3.2 M parameters, 6 MB**, pre-trained on **COCO (80 classes)**: person, car, bus, bottle, ...
-- Steps and our time per stage (640 px): pre-processing (resize/pad to 640, normalise to 0–1) ≈ 1 ms → **network ≈ 28.5 ms (over 90 % of the time)** → post-processing: **confidence threshold** (0.35) and **NMS** ≈ 0.6 ms.
+- **YOLO11n** = nano version: about **2.6 M parameters, 5.4 MB**, pre-trained on **COCO (80 classes)**: person, car, bus, bottle, ...
+- Steps and our time per stage (640 px): pre-processing (resize/pad to 640, normalise to 0–1) ≈ 1 ms → **network ≈ 44 ms (about 85 % of the time)** → post-processing: **confidence threshold** (0.35) and **NMS** ≈ 1 ms.
 - **NMS (non-maximum suppression):** when several boxes overlap the same object, keep the most confident one and delete those with IoU above a limit.
 - **Fine-tuning (transfer learning):** we started from the COCO weights and trained 25 epochs on 400 synthetic images of our four shapes (`train_custom_yolo.py`). Early layers (edges, textures) are reused, so a small dataset is enough. Labels in YOLO format: `class x_centre y_centre width height`, all divided by image size.
 
@@ -233,7 +233,7 @@ Run the detector only every N-th frame; in between, the Kalman filter **predicts
 - **Synthetic scenes with ground truth** (`evaluation.make_scene`): 4–7 shapes in 6 colours on a gradient background. Every object gets its **own random colour variation** (hue ± 4, saturation × 0.75–1.0, brightness × 0.8–1.0) and shading. The generator records the true box and colour, so accuracy can be measured exactly.
 - **40 scenes per condition, repeated on 3 independent test sets** (seeds 100, 1100, 2100). Tables show mean ± standard deviation (at most 0.05), so differences larger than about 0.05 are real.
 - **7 conditions:** normal; low light (× 0.3 + noise σ 5); bright light (× 1.5 + 50, clips); shadow (region at 45 %); colour cast (B × 0.75, R × 1.3); noise (Gaussian σ 25); cluttered background (60 coloured lines + 25 blobs).
-- **6 methods:** RGB threshold (baseline), HSV threshold, HSV + enhancement, HSV improved (adaptive + clutter filter), YOLOv8n COCO + K-Means, YOLOv8n fine-tuned.
+- **6 methods:** RGB threshold (baseline), HSV threshold, HSV + enhancement, HSV improved (adaptive + clutter filter), YOLO11n COCO + K-Means, YOLO11n fine-tuned.
 - **Fairness:** the RGB baseline gets the same knowledge as HSV (the centre of each HSV range, converted to BGR, ± 60). The COCO model is scored on box and colour only (it cannot know "triangle"). The fine-tuned model was trained on different seeds (no test image seen).
 - **Metric:** a detection is a **true positive** if **IoU ≥ 0.5 and the colour is correct**. Precision, recall, F1. Tracking: MOTA and ID switches. Speed: ms per frame and FPS. Plus an **ablation study**, a **confusion matrix**, a **noise/filter test**, a **line-counting test**, **time per stage**, and **real photos** (hand-labelled with `annotate.py`).
 
@@ -245,15 +245,15 @@ Run the detector only every N-th frame; in between, the Kalman filter **predicts
 
 | Condition | RGB | HSV | HSV + enh. | HSV improved | YOLO COCO | YOLO fine-tuned |
 |---|---|---|---|---|---|---|
-| normal | 0.82 | **1.00** | **1.00** | 0.97 | 0.11 | **1.00** |
-| low light | 0.00 | 0.32 | 0.68 | **1.00** | 0.01 | 0.56 |
-| bright light | 0.00 | **0.86** | 0.84 | **0.86** | 0.14 | 0.82 |
-| shadow | 0.37 | 0.96 | 0.95 | **0.97** | 0.09 | 0.94 |
-| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.04 | 0.70 |
-| noise | 0.83 | **1.00** | 0.88 | 0.96 | 0.00 | 0.97 |
-| clutter | 0.30 | 0.36 | 0.34 | 0.67 | 0.11 | **1.00** |
+| normal | 0.82 | **1.00** | **1.00** | 0.97 | 0.56 | **1.00** |
+| low light | 0.00 | 0.32 | 0.68 | **1.00** | 0.04 | 0.57 |
+| bright light | 0.00 | **0.86** | 0.84 | **0.86** | 0.45 | 0.82 |
+| shadow | 0.37 | 0.96 | 0.95 | **0.97** | 0.49 | 0.94 |
+| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.26 | 0.70 |
+| noise | 0.83 | **1.00** | 0.88 | 0.96 | 0.03 | 0.97 |
+| clutter | 0.30 | 0.36 | 0.34 | 0.67 | 0.01 | **1.00** |
 
-**How to read it:** RGB collapses in low and bright light. Each improvement wins its own condition (adaptive → low light, enhancement → colour cast, clutter filter → clutter). The COCO model is near zero because it does not know our shapes (it calls a red circle a "frisbee"); fine-tuning makes it the best on clutter.
+**How to read it:** RGB collapses in low and bright light. Each improvement wins its own condition (adaptive → low light, enhancement → colour cast, clutter filter → clutter). The COCO model finds only about 40 % of the shapes in normal scenes (high precision, low recall) and almost nothing in noise or clutter, because circles and triangles are not COCO classes; fine-tuning makes it the best on clutter.
 
 ### 10.2 Other key numbers
 
@@ -263,18 +263,20 @@ Run the detector only every N-th frame; in between, the Kalman filter **predicts
 | Adaptive thresholds, low light F1 | 0.32 → 1.00 |
 | Enhancement, colour cast F1 | 0.68 → 0.96 |
 | Clutter filter, clutter F1 | 0.36 → 0.67 |
-| Fine-tuned YOLO, clutter F1 | 1.00 (COCO model 0.11) |
+| Fine-tuned YOLO, clutter F1 | 1.00 (COCO model 0.01) |
+| YOLOv8n → YOLO11n | 3.16 M → 2.62 M parameters, same speed; COCO mean F1 0.07 → 0.25; tracking MOTA 0.68 → 0.87; fine-tuned F1 the same (0.86) |
 | CIELAB vs HSV naming in low light | 94 % vs 57 % correct |
 | Kalman vs centroid ID switches | 13 vs 30 (same MOTA 0.87) |
+| Fine-tuned YOLO11n + Kalman, MOTA | 0.87 (0.88 every 2nd frame) |
 | Line counter near the bar (Kalman vs centroid) | 21/28 vs 7/28 |
-| Line counter in open space | classical 88–92 %, YOLO 76–84 % |
+| Line counter in open space | 88–92 % for all trackers |
 | Median filter before detection | F1 ≥ 0.99 for every noise level tested |
 | Bilateral on 40 % salt-and-pepper | F1 0.00 |
-| Speed, classical 6 colours | ≈ 5 ms, ≈ 200 FPS |
-| Speed, YOLOv8n 640 + K-Means | ≈ 32 ms, ≈ 31 FPS (the network alone ≈ 28.5 ms) |
-| YOLO 640 every 2nd frame / YOLO 320 | ≈ 46 / ≈ 67 FPS |
-| ONNX Runtime | slower on our CPU (≈ 24 FPS, 41 ms vs 32 ms) |
-| Real photo (fruits.jpg, 7 objects), mean IoU | YOLO 0.95, HSV 0.73 |
+| Speed, classical 6 colours | ≈ 6.6 ms, ≈ 150 FPS (on our 2.3 GHz test CPU) |
+| Speed, YOLO11n 640 + K-Means | ≈ 40 ms, ≈ 25 FPS (classical is about 6× faster) |
+| YOLO 640 every 2nd frame / YOLO 320 | ≈ 40 / ≈ 66 FPS |
+| ONNX Runtime | slower on our CPU (≈ 21 FPS, 47.5 ms vs 40 ms) |
+| Real photo (fruits.jpg, 7 objects), F1 and mean IoU | HSV F1 0.62, IoU 0.73; YOLO F1 0.55, IoU 0.89 |
 | Our NumPy code vs OpenCV | same output within ±1 on ≥ 99 % of pixels; OpenCV ≈ 4–500× faster |
 
 ### 10.3 Which method is better?
@@ -304,7 +306,7 @@ Short version below; the full explanation with code and worked examples is in Ap
 
 **4. K-Means in CIELAB for YOLO colour.** YOLO says "car" but not which colour. We take the middle of the box, and K-Means splits its pixels into 3 colour groups; the biggest group is the car's colour. We cluster in CIELAB because there, distance matches how different colours look, so the lit and shaded side of the same car end up in one group. k-means++ and 3 attempts stop it from getting stuck in a bad grouping.
 
-**5. Transfer learning (fine-tuning YOLO).** Training a detector from zero needs a huge dataset. Instead we start from a network that already learned edges, corners and textures on COCO, and teach only the final task (our four shapes) with 400 generated images. F1 on clutter went 0.11 → 1.00. Honest caveat: trained and tested on the same *kind* of synthetic images, so this is optimistic.
+**5. Transfer learning (fine-tuning YOLO).** Training a detector from zero needs a huge dataset. Instead we start from a network that already learned edges, corners and textures on COCO, and teach only the final task (our four shapes) with 400 generated images. F1 on clutter went 0.01 → 1.00. Honest caveat: trained and tested on the same *kind* of synthetic images, so this is optimistic.
 
 ---
 
@@ -479,11 +481,11 @@ Run: `streamlit run app.py`. Streamlit re-runs the script from the top on every 
 ### F. YOLO and colour
 46. **What is YOLO?** A single-stage CNN detector: one pass predicts all boxes, classes and confidences.
 47. **Single-stage vs two-stage detectors?** Two-stage (Faster R-CNN) first proposes regions then classifies them — more accurate, slower. Single-stage is faster.
-48. **Why YOLOv8n?** Smallest version (3.2 M parameters, 6 MB) that runs in real time on a CPU (≈ 31 FPS at 640 px).
+48. **Why YOLO11n?** Smallest version (2.6 M parameters, 5.4 MB) that runs in real time on a CPU (≈ 25 FPS at 640 px on our test CPU). It replaced YOLOv8n: 17 % fewer parameters, the same speed and a better pre-trained model.
 49. **What is COCO?** A large dataset with 80 everyday classes, used to pre-train the model.
 50. **What does the confidence threshold do?** Drops boxes the network is unsure about (we use 0.35).
 51. **What is NMS?** Removes overlapping duplicate boxes, keeping the most confident.
-52. **Why did COCO YOLO score only 0.11 on our scenes?** It does not know circles or triangles; it called a red circle a "frisbee" and missed most shapes.
+52. **Why did COCO YOLO score only 0.56 on normal scenes and 0.01 on clutter?** It does not know circles or triangles; it finds some shapes as similar COCO objects (a frisbee, a kite or a sports ball), with high precision but low recall, and finds almost nothing in noise or clutter.
 53. **How did you fine-tune?** Transfer learning: COCO weights, 25 epochs, 400 synthetic images labelled with 4 shapes, YOLO-format labels.
 54. **Is the fine-tuned score (1.00) trustworthy?** Only for scenes like our synthetic ones; it was trained on the same kind of images (different seeds). On real objects it would need real training photos.
 55. **How do you find the colour of a YOLO object?** Central 60 % of the box → 40×40 → CIELAB → K-Means k = 3 → largest (preferably chromatic) cluster → name.
@@ -491,8 +493,8 @@ Run: `streamlit run app.py`. Streamlit re-runs the script from the top on every 
 57. **Why k = 3?** Typically object colour, shading/highlight and background; k is a slider in the GUI.
 58. **What is k-means++ and why did you add it?** A way to choose spread-out starting centres. Our test found plain random starts sometimes merged two colours; k-means++ + 3 attempts fixed it.
 59. **HSV rules vs CIELAB naming?** CIELAB is better in low light (94 % vs 57 %); HSV rules are better elsewhere because paler colours land nearer the wrong LAB prototype.
-60. **Did ONNX make it faster?** No (≈ 41 vs 32 ms on our CPU); PyTorch is already optimised for CPUs, and our export uses a fixed 640×640 input. Frame skipping was the real speed-up.
-61. **Where is YOLO's time spent?** The network: about 28.5 ms of ≈ 31 ms per image. Our K-Means colour step adds only about 1 ms.
+60. **Did ONNX make it faster?** No (≈ 47.5 vs 40 ms on our CPU); PyTorch is already optimised for CPUs, and our export uses a fixed 640×640 input. Frame skipping was the real speed-up.
+61. **Where is YOLO's time spent?** The network: about 44 ms of ≈ 51 ms per image in the stage test (about 85 %). Our K-Means colour step adds about 1 ms per box.
 
 ### G. Tracking and counting
 62. **How does the centroid tracker work?** Match each detection to the nearest track of the same colour within 80 px; new IDs for the rest; delete after 10 missing frames.
@@ -515,7 +517,7 @@ Run: `streamlit run app.py`. Streamlit re-runs the script from the top on every 
 77. **Why 3 repeated runs?** To show run-to-run variation (std ≤ 0.05); smaller differences could be chance.
 78. **Was the RGB baseline fair?** Yes: it gets the same knowledge as HSV (range centres) with ± 60 tolerance, and objects vary in colour so no method gets exact colours.
 79. **What does the confusion matrix show?** True colour vs predicted colour. Most errors: orange ↔ yellow (narrowest hue band; bright light clips orange towards yellow).
-80. **How did you test on real photos?** Hand-labelled boxes with `annotate.py` (fruits.jpg, 7 objects): YOLO mean IoU 0.95 vs HSV 0.73. One photo is too few; the tool is ready for 20–30 more.
+80. **How did you test on real photos?** Hand-labelled boxes with `annotate.py` (fruits.jpg, 7 objects): YOLO mean IoU 0.89 vs HSV 0.73. One photo is too few; the tool is ready for 20–30 more.
 81. **How did you measure speed?** Mean time of several runs on 640×480 frames with `time.perf_counter`; FPS = 1000 / ms; plus time per stage.
 
 ### I. Implementation and GUI
@@ -543,7 +545,7 @@ Run: `streamlit run app.py`. Streamlit re-runs the script from the top on every 
 | "Your HSV ranges are hand-tuned. Will they work with another camera?" | Possibly not exactly; cameras differ. That is why the GUI has click-to-pick and adaptive thresholds. |
 | "Synthetic lighting is not real lighting." | True: real cameras also change exposure and white balance automatically. Our conditions are pixel operations; real-photo robustness tests partly cover this. |
 | "Shape detection on fruit?" | Meaningless; it is designed for flat man-made shapes. Labels are optional in the GUI. |
-| "Did you write YOLO?" | No. We used Ultralytics YOLOv8, fine-tuned it, and wrote the colour step, tracking integration, frame skipping and the evaluation ourselves. |
+| "Did you write YOLO?" | No. We used Ultralytics YOLO11, fine-tuned it, and wrote the colour step, tracking integration, frame skipping and the evaluation ourselves. |
 
 ---
 
@@ -616,7 +618,7 @@ The basic questions are in section 17 of this guide (90 questions) and [`viva_qu
 
 **Answer:** The training and test images are different images: training uses seeds 20000 and up, testing uses seeds 100, 1100 and 2100. So it is not the *same* data. But it is the *same distribution*: the same generator, shapes, sizes and backgrounds. So F1 = 1.00 shows that the network learned this task. It does **not** show real-world accuracy. We say this in the README and the report. The honest real-world test is the hand-labelled photos, and we have labelled only one so far, so we call those numbers indicative.
 
-The fine-tuned model is also not perfect everywhere: low light 0.56, colour cast 0.70, and tracking MOTA 0.68 (it misses partly hidden objects).
+The fine-tuned model is also not perfect everywhere: low light 0.57 and colour cast 0.70, and in tracking it misses more partly hidden objects than colour thresholding (351 against 136 misses).
 
 **Follow-up:** *"How would you test it properly?"* Label 30 or more real photos taken in different places and lighting, and never use them for training or tuning. Report precision, recall and IoU on them, with a confusion matrix. `annotate.py` and Table 7 already do this; we only need more photos.
 
@@ -638,7 +640,7 @@ It matters in practice: the line counter needs stable IDs, and near the occluder
 
 ---
 
-#### 3. "YOLO + Kalman on every 2nd frame has a higher MOTA (0.70) than on every frame (0.68). How can doing less work give a better result?"
+#### 3. "YOLO + Kalman on every 2nd frame has a higher MOTA (0.88) than on every frame (0.87). How can doing less work give a better result?"
 
 **Why it is hard:** it sounds like a bug.
 
@@ -646,7 +648,7 @@ It matters in practice: the line counter needs stable IDs, and near the occluder
 - **Every frame:** `update()` returns only the real detections. If YOLO misses an object in a frame (it often does for partly hidden objects), that frame has no box for it, which counts as a miss.
 - **Every 2nd frame:** on the skipped frames, `predict_only()` outputs a predicted box for every track that was seen recently (missing ≤ 2 frames), *including* objects YOLO just missed. Those predicted boxes fill gaps.
 
-The numbers match this: misses fell from 967 to 860, false positives rose from 6 to 59 (predictions for objects that had really left), and ID switches fell from 35 to 27. The fine-tuned YOLO misses many objects (967), so filling gaps helps more than the extra false positives hurt.
+The numbers match this: misses fell from 351 to 258, false positives rose from 41 to 102 (predictions for objects that had really left), and ID switches stayed about the same (28 → 29). The fine-tuned YOLO misses many half-hidden objects, so filling gaps helps a little more than the extra false positives hurt. The gain is small (0.01). With the older YOLOv8n, which missed far more (967), the gain was bigger (0.68 → 0.70).
 
 With the classical detector, which rarely misses, skipping frames *lowers* MOTA (0.87 → 0.85). So the effect depends on the detector.
 
@@ -654,7 +656,7 @@ With the classical detector, which rarely misses, skipping frames *lowers* MOTA 
 
 ---
 
-#### 4. "In low light, fine-tuned YOLO has precision = recall = 0.56. Explain exactly why they are equal."
+#### 4. "In low light, fine-tuned YOLO has precision = recall = 0.57. Explain exactly why they are equal."
 
 **Why it is hard:** you must reason from the definitions, not memorise.
 
@@ -694,7 +696,7 @@ Each improvement was designed for one problem. An ablation study shows exactly t
 - NumPy runs each step (matrix product, argmin, bincount) as a separate call and creates a temporary array for each, so data goes through memory several times.
 - Both run 3 attempts with k-means++ starts, so the work is the same; the difference is the implementation.
 
-We already vectorised it: |p − c|² = |p|² − 2 p·c + |c|² turns all distances into one matrix product, and `np.bincount` computes the means without a Python loop. That halved the time. It is still only about 1 % of YOLO's 32 ms per frame.
+We already vectorised it: |p − c|² = |p|² − 2 p·c + |c|² turns all distances into one matrix product, and `np.bincount` computes the means without a Python loop. That halved the time. It is still small next to the network's ≈ 44 ms per frame.
 
 **Answer, k-means++:** K-Means only finds a *local* minimum, so the result depends on the starting centres. With plain random starts, two centres sometimes began in the same colour, and two real colours were merged into one cluster. Our scratch-vs-OpenCV test caught this: one colour was split into two clusters (84 and 116 pixels) while two other colours were merged into one cluster of 400. k-means++ picks each new starting centre with probability ∝ D², the squared distance to the nearest centre so far, so the starts are spread out. Keeping the best of 3 attempts (lowest inertia) gave 0 failures in 200 trials.
 
@@ -802,7 +804,7 @@ All numbers come from `python run_part3_demo.py` (see [`outputs/part3/results_ta
 | 2 | Adaptive thresholds (Otsu + percentile) | `classical_detection.py` | low-light F1 0.32 → 1.00 |
 | 3 | Clutter filter (solidity, texture, noise estimate) | `classical_detection.py` | cluttered-scene F1 0.36 → 0.70 |
 | 4 | K-Means in CIELAB for the colour of a YOLO box | `yolo_detection.py` | low-light colour naming 57 % → 94 % (CIELAB names) |
-| 5 | Transfer learning (fine-tuning YOLOv8n) | `train_custom_yolo.py` | cluttered-scene F1 0.11 → 1.00 |
+| 5 | Transfer learning (fine-tuning YOLO11n) | `train_custom_yolo.py` | cluttered-scene F1 0.01 → 1.00 |
 
 ---
 
@@ -1017,21 +1019,21 @@ So **neither naming method is best everywhere**. In the dark, hue becomes unreli
 
 ---
 
-### 5. Transfer learning: fine-tuning YOLOv8n (`train_custom_yolo.py`)
+### 5. Transfer learning: fine-tuning YOLO11n (`train_custom_yolo.py`)
 
 #### The problem
-The pre-trained YOLOv8n knows the 80 COCO classes (person, car, cup, ...). Our synthetic test scenes contain coloured **circles, squares, triangles and rectangles**, which are not COCO classes. So the COCO model finds almost nothing (recall 0.06, F1 0.11).
+The pre-trained YOLO11n knows the 80 COCO classes (person, car, cup, ...). Our synthetic test scenes contain coloured **circles, squares, triangles and rectangles**, which are not COCO classes. So the COCO model finds only some of them (normal scenes: precision 0.98 but recall 0.39, F1 0.56) and almost nothing in noise or clutter (F1 0.03 and 0.01).
 
 #### The idea
 Training a detector from zero needs hundreds of thousands of labelled images and a GPU. But the early layers of a trained network detect general things (edges, corners, colour blobs, textures) that are useful for *any* images. So we **keep the trained weights and continue training on our own small data set**: transfer learning.
 
 #### How
 1. Generate **400 training and 80 validation** synthetic scenes with known boxes, from seeds 20000 and up (separate from the test seeds). Write them in YOLO format: one `.txt` line per object, `class cx cy w h`, normalised to 0–1.
-2. Start from `yolov8n.pt` (COCO weights) and train for **25 epochs** at 416 px, batch 16, on the **CPU** (about 15–30 minutes).
-3. Save the result as `models/yolov8n_shapes.pt` (6.5 MB). The GUI and the evaluation can use either model.
+2. Start from `yolo11n.pt` (COCO weights) and train for **25 epochs** at 416 px, batch 16, on the **CPU** (about 15–30 minutes).
+3. Save the result as `models/yolo11n_shapes.pt` (5.5 MB). The GUI and the evaluation can use either model.
 
 ```python
-model = YOLO("yolov8n.pt")                 # start from COCO weights
+model = YOLO("yolo11n.pt")                 # start from COCO weights
 model.train(data="shapes.yaml", epochs=25, imgsz=416, batch=16, device="cpu")
 ```
 
@@ -1040,17 +1042,18 @@ The class names come from the shapes. The **colour still comes from K-Means**, s
 #### Result
 | Condition | YOLO (COCO) | YOLO fine-tuned | HSV improved |
 |---|---|---|---|
-| Normal | 0.11 | **1.00** | 0.97 |
-| Cluttered background | 0.11 | **1.00** | 0.67 |
-| Low light | 0.01 | 0.56 | **1.00** |
-| Colour cast | 0.04 | 0.70 | 0.63 (0.96 with enhancement) |
+| Normal | 0.56 | **1.00** | 0.97 |
+| Cluttered background | 0.01 | **1.00** | 0.67 |
+| Low light | 0.04 | 0.57 | **1.00** |
+| Colour cast | 0.26 | 0.70 | 0.63 (0.96 with enhancement) |
 
 On clutter, the network uses *shape and context*, not colour alone, so it ignores same-coloured background patches that fool HSV thresholding.
 
-In low light, the fine-tuned model has precision = recall = 0.56. It finds every box, but the K-Means colour is wrong, because the HSV naming is right for only 57 % of dark objects (Table 5). The problem is the colour step, not the detector.
+In low light, the fine-tuned model has precision = recall = 0.57. It finds every box, but the K-Means colour is wrong, because the HSV naming is right for only 57 % of dark objects (Table 5). The problem is the colour step, not the detector.
 
 #### Limits (say these yourself in the viva)
 - The model was trained and tested on the **same kind** of synthetic images (different seeds, same generator). F1 = 1.00 measures learning *this* task, not real-world accuracy.
 - It knows only four shapes. For real objects we use the COCO model.
-- It misses partly hidden objects, which is why its tracking MOTA (0.68) is below the classical pipeline's (0.87).
+- It misses more partly hidden objects than colour thresholding (351 against 136 misses in the tracking test), although its MOTA is the same (0.87) because it makes far fewer false positives.
+- Upgrading from YOLOv8n to YOLO11n did not change the fine-tuned F1 (both 0.86 on average), because the remaining errors are colour-naming errors. It did make the model 17 % smaller and cut tracking misses from 967 to 351.
 - The next step is to fine-tune on 50+ real labelled photos, which `annotate.py` can produce.
