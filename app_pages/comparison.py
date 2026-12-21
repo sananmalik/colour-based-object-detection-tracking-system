@@ -2,6 +2,8 @@
 Comparison page: both methods on the current image, lighting test and the saved evaluation.
 """
 
+from __future__ import annotations
+
 import time
 
 import numpy as np
@@ -16,7 +18,7 @@ from app_common import get_yolo, METHOD_COLOURS, yolo_available, yolo_detect_cac
 from utils import OUTPUT_DIR
 
 
-def f1_fig(acc):
+def f1_fig(acc: pd.DataFrame) -> go.Figure:
     """Grouped bar chart of F1 by condition with standard-deviation error bars."""
     methods = [m for m in METHOD_COLOURS if m in set(acc["method"])]
     conds = list(dict.fromkeys(acc["condition"]))
@@ -36,7 +38,7 @@ def f1_fig(acc):
     return fig
 
 
-def counts_fig(acc):
+def counts_fig(acc: pd.DataFrame) -> go.Figure:
     """Detections per image for each method, with the ground-truth count as a marker."""
     methods = [m for m in METHOD_COLOURS if m in set(acc["method"])]
     conds = list(dict.fromkeys(acc["condition"]))
@@ -54,7 +56,7 @@ def counts_fig(acc):
     return fig
 
 
-def fps_fig(fps):
+def fps_fig(fps: pd.DataFrame) -> go.Figure:
     """Horizontal bar chart of frames per second on the CPU."""
     fps = fps.sort_values("fps")
     colours = [METHOD_COLOURS["YOLOv8n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
@@ -77,7 +79,7 @@ def fps_fig(fps):
     return fig
 
 
-def robustness_fig(real):
+def robustness_fig(real: pd.DataFrame) -> go.Figure:
     """Percentage of objects still found in real photos under each simulated condition."""
     methods = [m for m in METHOD_COLOURS if m in set(real["method"])]
     conds = list(dict.fromkeys(real["condition"]))
@@ -92,7 +94,7 @@ def robustness_fig(real):
     return fig
 
 
-def tracking_fig(trk):
+def tracking_fig(trk: pd.DataFrame) -> go.Figure:
     """MOTA of each tracker, labelled with the number of identity switches."""
     trk = trk.iloc[::-1]
     colours = [METHOD_COLOURS["YOLOv8n fine-tuned"] if m.startswith("YOLO") else METHOD_COLOURS["HSV improved"]
@@ -110,7 +112,7 @@ def tracking_fig(trk):
     return fig
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """Comparison page: current image, lighting test and the saved evaluation results."""
     img = inp["img"]
     ui.page_header("Comparison", "Classical DIP and YOLOv8 on the current image, under simulated lighting, and in "
@@ -194,7 +196,8 @@ def render(inp):
                    if "f1_std" in acc else None)
             methods = [m for m in METHOD_COLOURS if m in f1.columns]
 
-            def cell(c, m):
+            def cell(c: str, m: str) -> str:
+                """Table cell 'mean ± std', highlighted if it is the best of its row."""
                 text = f"{f1.loc[c, m]:.2f}" + (f" \u00b1 {std.loc[c, m]:.2f}" if std is not None else "")
                 return ui.best(text) if f1.loc[c, m] >= f1.loc[c, methods].max() - 1e-9 else text
             ui.html_table([{"Condition": c, **{m: cell(c, m) for m in methods}} for c in f1.index],

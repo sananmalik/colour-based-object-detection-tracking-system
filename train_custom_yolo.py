@@ -33,6 +33,7 @@ Result in this project: validation mAP50 = 1.00 (80 images, 458 objects).
 from __future__ import annotations
 
 import argparse
+import logging
 import shutil
 from pathlib import Path
 
@@ -40,10 +41,12 @@ import cv2
 import numpy as np
 
 import evaluation as ev
-from utils import PROJECT_ROOT
+from config import DEFAULT_MODEL, MODEL_DIR, PROJECT_ROOT
+from utils import setup_logging
 
 DATA_DIR = PROJECT_ROOT / "datasets" / "shapes"
-MODEL_DIR = PROJECT_ROOT / "models"
+
+log = logging.getLogger(__name__)
 CUSTOM_WEIGHTS = MODEL_DIR / "yolov8n_shapes.pt"
 CLASSES = list(ev.SHAPES)  # ["circle", "square", "rectangle", "triangle"]
 
@@ -93,8 +96,8 @@ def train(epochs: int = 25, imgsz: int = 416, n_train: int = 400, n_val: int = 8
     from ultralytics import YOLO
 
     yaml = build_dataset(n_train, n_val)
-    print(f"Dataset written to {DATA_DIR} ({n_train} train, {n_val} val images)")
-    model = YOLO(str(PROJECT_ROOT / "yolov8n.pt"))  # transfer learning: start from COCO weights
+    log.info(f"Dataset written to {DATA_DIR} ({n_train} train, {n_val} val images)")
+    model = YOLO(DEFAULT_MODEL)  # transfer learning: start from COCO weights
     model.train(data=str(yaml), epochs=epochs, imgsz=imgsz, batch=16, device="cpu", workers=2,
                 project=str(PROJECT_ROOT / "runs"), name="shapes", exist_ok=True, plots=False,
                 patience=10, seed=0, verbose=False)
@@ -103,7 +106,7 @@ def train(epochs: int = 25, imgsz: int = 416, n_train: int = 400, n_val: int = 8
     shutil.copy(best, CUSTOM_WEIGHTS)
     from ultralytics.utils.torch_utils import strip_optimizer
     strip_optimizer(str(CUSTOM_WEIGHTS))  # drop training state: 31 MB -> 6.5 MB
-    print(f"Saved fine-tuned weights to {CUSTOM_WEIGHTS}")
+    log.info(f"Saved fine-tuned weights to {CUSTOM_WEIGHTS}")
     return CUSTOM_WEIGHTS
 
 
@@ -114,4 +117,5 @@ if __name__ == "__main__":
     ap.add_argument("--train", type=int, default=400, help="number of training images")
     ap.add_argument("--val", type=int, default=80, help="number of validation images")
     args = ap.parse_args()
+    setup_logging()
     train(args.epochs, args.imgsz, args.train, args.val)

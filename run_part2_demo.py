@@ -12,7 +12,10 @@ Usage
     python run_part2_demo.py --no-yolo    # classical part only (no PyTorch needed)
 """
 
+from __future__ import annotations
+
 import argparse
+import logging
 import shutil
 
 import matplotlib
@@ -24,20 +27,25 @@ import numpy as np  # noqa: E402
 
 import classical_detection as cd  # noqa: E402
 from colour_processing import add_salt_pepper_noise  # noqa: E402
-from utils import (OUTPUT_DIR, SAMPLE_DIR, bgr_to_rgb, get_default_image, load_image,  # noqa: E402
-                   make_test_image, make_test_video, time_function)
+from config import OUTPUT_DIR, SAMPLE_DIR  # noqa: E402
+from utils import (bgr_to_rgb, get_default_image, load_image, make_test_image, make_test_video,  # noqa: E402
+                   setup_logging, time_function)
 
 OUT = OUTPUT_DIR / "part2"
 
+log = logging.getLogger(__name__)
 
-def _save(fig, name):
+
+def _save(fig: plt.Figure, name: str) -> None:
+    """Save a figure into outputs/part2/ and close it."""
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    print(f"  saved outputs/part2/{name}")
+    log.info(f"saved outputs/part2/{name}")
 
 
-def _show(ax, img, title):
+def _show(ax: plt.Axes, img: np.ndarray, title: str) -> None:
+    """Show a BGR or grayscale image on one subplot."""
     ax.imshow(bgr_to_rgb(img) if img.ndim == 3 else img, cmap=None if img.ndim == 3 else "gray")
     ax.set_title(title, fontsize=9)
     ax.axis("off")
@@ -46,7 +54,7 @@ def _show(ax, img, title):
 # ---------------------------------------------------------------------------
 # Classical
 # ---------------------------------------------------------------------------
-def fig_pipeline():
+def fig_pipeline() -> None:
     """Figure: each step of the classical HSV pipeline."""
     img = add_salt_pepper_noise(make_test_image(), 0.02)  # noise -> morphology has work to do
     hsv = cd.preprocess(img, blur_ksize=1)               # no blur so the noise is visible
@@ -73,7 +81,7 @@ def fig_pipeline():
     _save(fig, "08_classical_pipeline.png")
 
 
-def fig_morphology():
+def fig_morphology() -> None:
     """Figure: effect of opening and closing on a noisy mask."""
     hsv = cd.preprocess(add_salt_pepper_noise(make_test_image(), 0.03), 1)
     raw = cd.colour_mask(hsv, "blue")
@@ -92,7 +100,7 @@ def fig_morphology():
     _save(fig, "09_morphology.png")
 
 
-def fig_classical_results():
+def fig_classical_results() -> None:
     """Figure: classical detection results on the sample images."""
     synth = make_test_image()
     fruits = get_default_image()
@@ -108,10 +116,10 @@ def fig_classical_results():
     fig.suptitle("Classical HSV detection: colour labels, shapes and counts", fontsize=13)
     fig.tight_layout()
     _save(fig, "10_classical_detection.png")
-    print("    synthetic counts:", cd.count_by_colour(d1))
+    log.info(f"synthetic counts: {cd.count_by_colour(d1)}")
 
 
-def fig_tracking():
+def fig_tracking() -> None:
     """Figure: centroid tracking trails on the test video."""
     video = make_test_video()
     cap = cv2.VideoCapture(str(video))
@@ -141,13 +149,13 @@ def fig_tracking():
     fig.suptitle(f"Centroid tracking with motion trails ({tracker.next_id} IDs over {i} frames)", fontsize=13)
     fig.tight_layout()
     _save(fig, "11_tracking.png")
-    print(f"    tracking video: outputs/part2/{out_path.name}")
+    log.info(f"tracking video: outputs/part2/{out_path.name}")
 
 
 # ---------------------------------------------------------------------------
 # YOLO
 # ---------------------------------------------------------------------------
-def copy_yolo_samples():
+def copy_yolo_samples() -> None:
     """Copy Ultralytics' bundled test images (bus.jpg, zidane.jpg) to sample_images/."""
     from ultralytics.utils import ASSETS
     for name in ("bus.jpg", "zidane.jpg"):
@@ -156,7 +164,7 @@ def copy_yolo_samples():
             shutil.copy(ASSETS / name, dst)
 
 
-def fig_yolo():
+def fig_yolo() -> None:
     """Figure: YOLOv8 detections with dominant colours."""
     import yolo_detection as yd
     copy_yolo_samples()
@@ -169,7 +177,7 @@ def fig_yolo():
         dets, ms = time_function(det.detect, img, repeats=2)
         all_dets.append((img, dets))
         _show(ax, yd.draw_yolo(img, dets), f"{t}: {len(dets)} objects, {ms:.0f} ms/frame on CPU")
-        print(f"    {t}: " + ", ".join(d["label"] for d in dets))
+        log.info(f"{t}: " + ", ".join(d["label"] for d in dets))
     fig.suptitle("YOLOv8n (COCO) + dominant colour by K-Means", fontsize=13)
     fig.tight_layout()
     _save(fig, "12_yolo_colour.png")
@@ -210,19 +218,20 @@ def fig_yolo():
     px = cv2.resize(img, (40, 40)).reshape(-1, 3).astype(np.float32)
     _, t_np = time_function(yd.kmeans_numpy, px, 3, repeats=20)
     _, t_cv = time_function(yd.kmeans_opencv, px, 3, repeats=20)
-    print(f"    K-Means on 1600 px: NumPy {t_np:.2f} ms, OpenCV {t_cv:.2f} ms")
+    log.info(f"K-Means on 1600 px: NumPy {t_np:.2f} ms, OpenCV {t_cv:.2f} ms")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-yolo", action="store_true", help="skip the YOLO figures")
     args = ap.parse_args()
-    print("Classical detection:")
+    setup_logging()
+    log.info("Classical detection:")
     fig_pipeline()
     fig_morphology()
     fig_classical_results()
     fig_tracking()
     if not args.no_yolo:
-        print("YOLO detection:")
+        log.info("YOLO detection:")
         fig_yolo()
-    print(f"Done. Figures in {OUT}")
+    log.info(f"Done. Figures in {OUT}")

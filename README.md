@@ -66,6 +66,7 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 ## Project structure
 
 ```
+├── config.py                 # all settings in one place: paths, HSV ranges, detector defaults, upload limits
 ├── app.py                    # Part 4 - Streamlit GUI: sidebar, input image, page selection
 ├── app_common.py             # GUI parts shared by pages: model loading, results panel, video/webcam loops
 ├── app_pages/                # one file per GUI page (home, colour_spaces, enhancement, colour_detection, ...)
@@ -88,7 +89,7 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 ├── setup.cfg                 # flake8 and pytest settings
 ├── .streamlit/config.toml    # GUI theme / settings
 ├── .github/workflows/ci.yml  # GitHub Actions: lint + unit tests on every push
-├── tests/                    # pytest unit tests
+├── tests/                    # pytest unit tests (test_scratch_vs_opencv.py: our NumPy code vs OpenCV)
 ├── models/yolov8n_shapes.pt  # our fine-tuned YOLOv8n (6.5 MB)
 ├── sample_images/            # fruits.jpg, baboon.jpg (see CREDITS.md); labels/ = hand-made boxes
 ├── outputs/                  # all generated figures and results (part1, part2, part3)
@@ -246,6 +247,20 @@ pytest
 flake8
 ```
 The same checks run on GitHub Actions on every push (`.github/workflows/ci.yml`). The YOLO tests are skipped when `ultralytics` is not installed.
+
+What the tests cover:
+
+| File | What it checks |
+|---|---|
+| `test_scratch_vs_opencv.py` | Our NumPy grayscale, HSV, histogram equalization, pseudo-colour and K-Means give the same result as OpenCV (at most 1 grey level apart), including edge cases (black, white, flat and pure-colour images) |
+| `test_detection.py`, `test_colour_naming.py` | HSV detection, red hue wrap-around, shapes, adaptive thresholds, clutter filter, colour names |
+| `test_tracking.py`, `test_metrics.py` | Kalman tracker, Hungarian assignment, IoU, precision / recall, CLEAR-MOT |
+| `test_phase3.py` | Line counter, time per stage, noise filters, real-photo IoU and confusion |
+| `test_phase4.py` | Settings come from `config.py`; invalid or tiny uploads, a missing camera, a camera that sends nothing, empty detections and broken label files give a clear message instead of a crash |
+
+### Settings and logging
+- Every setting (HSV ranges, minimum area, YOLO confidence and input size, upload limits, camera index and timeout, team details) is in `config.py`. Change it there and the app, the detectors and the demo scripts all use the new value.
+- The scripts and the app write progress and problems with Python's `logging` module (time, level, module), not `print`. Messages appear in the terminal. To see more detail, set `LOG_LEVEL = logging.DEBUG` in `config.py`.
 
 ### Deploying to Streamlit Community Cloud
 1. Sign in at <https://share.streamlit.io> with the GitHub account that owns the repository.

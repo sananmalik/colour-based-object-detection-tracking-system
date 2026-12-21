@@ -2,18 +2,23 @@
 YOLO Detection page: YOLOv8 with K-Means colour, model options, tracking and frame skipping.
 """
 
+from __future__ import annotations
+
 import time
+from typing import Callable
+
+import numpy as np
 
 import streamlit as st
 
 import ui_components as ui
-from app_common import (download_png, get_yolo, results_panel, run_live_webcam, run_video_loop, yolo_available,
+from app_common import (Process, download_png, get_yolo, results_panel, run_live_webcam, run_video_loop, yolo_available,
                         yolo_detect_cached, line_settings)
 from tracking import make_tracker
 from utils import DRAW_COLOURS
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """YOLO Detection page: YOLOv8 + K-Means colour, ONNX, ByteTrack / Kalman, frame skipping."""
     img = inp["img"]
     max_side = inp["max_side"]
@@ -85,7 +90,7 @@ def render(inp):
         ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels and optional tracking on a "
                                                    "video or the live webcam.")
         with ui.card_container():
-            def make_step():
+            def make_step() -> Callable[[np.ndarray], list[dict]]:
                 """A fresh per-video detection step with the chosen tracking and frame skipping."""
                 if track_mode == "ByteTrack":
                     det.reset_tracker()
@@ -99,10 +104,12 @@ def render(inp):
                     return lambda f: tracker.update(base(f))
                 return base
 
-            def make_process():
+            def make_process() -> Process:
+                """Frame function for the video and webcam loops: detect, filter and draw."""
                 step = make_step()
 
-                def process(frame):
+                def process(frame: np.ndarray) -> tuple[np.ndarray, list[dict]]:
+                    """Detect, filter and draw one frame."""
                     d = filter_detections(step(frame), colours=only_colours or None, classes=only_classes or None)
                     return ui.draw_boxes(frame, ui.yolo_items(d)), d
                 return process

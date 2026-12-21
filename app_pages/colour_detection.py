@@ -2,6 +2,8 @@
 Colour Detection page: classical HSV pipeline, click-to-pick, presets, video and webcam.
 """
 
+from __future__ import annotations
+
 import json
 import time
 
@@ -25,14 +27,14 @@ CL_DEFAULTS = {
 }
 
 
-def apply_settings(values):
+def apply_settings(values: dict) -> None:
     """Callback: copy saved values into the widgets' session state (runs before the widgets are drawn)."""
     for k, v in values.items():
         if k in CL_DEFAULTS:
             st.session_state[k] = tuple(v) if isinstance(CL_DEFAULTS[k], tuple) else v
 
 
-def pick_colour(bgr_patch_median, tolerance):
+def pick_colour(bgr_patch_median: np.ndarray, tolerance: int) -> tuple[int, int, int]:
     """Improvement 17: turn a clicked colour into a custom HSV range (hue +- tolerance, wraps around).
 
     The widgets already exist in this run, so the values are stored as 'pending' and
@@ -48,7 +50,7 @@ def pick_colour(bgr_patch_median, tolerance):
     return int(h), int(s_), int(v)
 
 
-def classical_settings():
+def classical_settings() -> dict:
     """Sidebar parameters for classical detection. Returns a config dict."""
     for k, v in CL_DEFAULTS.items():  # first visit in this browser session: default values
         st.session_state.setdefault(k, v)
@@ -103,7 +105,8 @@ def classical_settings():
     return cfg
 
 
-def run_classical(frame, cfg, tracker=None, timings=None):
+def run_classical(frame: np.ndarray, cfg: dict, tracker: object | None = None,
+                  timings: dict | None = None) -> tuple[list[dict], dict]:
     """Detect objects with the classical pipeline. Returns (detections, masks).
     timings: optional dict that receives the time of each stage in ms."""
     t0 = time.perf_counter()
@@ -135,12 +138,12 @@ def run_classical(frame, cfg, tracker=None, timings=None):
     return dets, masks
 
 
-def new_tracker(cfg):
+def new_tracker(cfg: dict) -> object:
     """Create the tracker chosen in the sidebar (Kalman or the original centroid tracker)."""
     return make_tracker("centroid" if cfg["tracker"].startswith("Centroid") else "kalman")
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """Colour Detection page: classical HSV pipeline, click-to-pick, video and webcam."""
     img = inp["img"]
     input_caption = inp["caption"]
@@ -245,7 +248,8 @@ def render(inp):
         ui.section_header("Real-time tracking", "Detection and tracking (Kalman filter or centroid, chosen in the "
                                                 "sidebar) with motion trails on a video or the live webcam.")
         with ui.card_container():
-            def process(frame, tracker):
+            def process(frame: np.ndarray, tracker: object) -> tuple[np.ndarray, list[dict]]:
+                """Detect, draw boxes and trails on one frame."""
                 d, _ = run_classical(frame, cfg, tracker)
                 out = ui.draw_boxes(frame, ui.classical_items(d))
                 tracker.draw_trails(out)

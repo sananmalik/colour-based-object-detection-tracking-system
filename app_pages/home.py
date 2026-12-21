@@ -2,6 +2,8 @@
 Home page: project overview and the current input image.
 """
 
+from __future__ import annotations
+
 import streamlit as st
 
 import classical_detection as cd
@@ -11,7 +13,7 @@ from app_common import ALGORITHMS
 from utils import time_function
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """Home page: project overview and the current input image."""
     img = inp["img"]
     input_caption = inp["caption"]

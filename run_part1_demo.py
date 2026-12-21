@@ -11,32 +11,40 @@ Usage
     python run_part1_demo.py --show                # also open the figures
 """
 
+from __future__ import annotations
+
 import argparse
+import logging
 
 import matplotlib
 import numpy as np
 
 import colour_processing as cp
-from utils import OUTPUT_DIR, bgr_to_rgb, get_default_image, grab_webcam_frame, load_image
+from config import OUTPUT_DIR
+from utils import bgr_to_rgb, get_default_image, grab_webcam_frame, load_image, setup_logging
+
+log = logging.getLogger(__name__)
 
 OUT = OUTPUT_DIR / "part1"
 
 
-def _save(fig, name):
+def _save(fig: plt.Figure, name: str) -> None:
+    """Save a figure into outputs/part1/."""
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
     fig.savefig(path, dpi=120, bbox_inches="tight")
-    print(f"  saved {path.relative_to(OUTPUT_DIR.parent)}")
+    log.info(f"saved {path.relative_to(OUTPUT_DIR.parent)}")
 
 
-def _imshow(ax, img, title, cmap=None):
+def _imshow(ax: plt.Axes, img: np.ndarray, title: str, cmap: str | None = None) -> None:
+    """Show a BGR or grayscale image on one subplot."""
     ax.imshow(bgr_to_rgb(img) if img.ndim == 3 else img, cmap=cmap or ("gray" if img.ndim == 2 else None))
     ax.set_title(title, fontsize=9)
     ax.axis("off")
 
 
 # ---------------------------------------------------------------------------
-def fig_colour_spaces(img):
+def fig_colour_spaces(img: np.ndarray) -> None:
     """Figure 1: every colour space, each channel shown separately."""
     spaces = cp.convert_colour_spaces(img)
     fig, axes = plt.subplots(5, 4, figsize=(13, 15))
@@ -64,7 +72,7 @@ def fig_colour_spaces(img):
     _save(fig, "01_colour_spaces.png")
 
 
-def fig_histograms(img):
+def fig_histograms(img: np.ndarray) -> None:
     """Figure 2: per-channel histograms in RGB, HSV and LAB."""
     spaces = cp.convert_colour_spaces(img)
     fig, axes = plt.subplots(1, 3, figsize=(15, 3.8))
@@ -83,7 +91,7 @@ def fig_histograms(img):
     _save(fig, "02_histograms.png")
 
 
-def fig_equalization(img):
+def fig_equalization(img: np.ndarray) -> tuple[float, float]:
     """Figure 3: equalizing RGB separately vs only the V channel of HSV."""
     dark = cp.adjust_brightness(img, 0.45)          # low-contrast, dark input
     eq_rgb = cp.equalize_rgb_separately(dark)
@@ -110,7 +118,7 @@ def fig_equalization(img):
     return shift_rgb, shift_v
 
 
-def fig_enhancement(img):
+def fig_enhancement(img: np.ndarray) -> None:
     """Figure 4: gamma, contrast stretching, CLAHE on L, Gray-World WB."""
     dark = cp.adjust_brightness(img, 0.5)
     cast = cp.add_colour_cast(img)
@@ -130,7 +138,7 @@ def fig_enhancement(img):
     _save(fig, "04_enhancement.png")
 
 
-def fig_filters(img):
+def fig_filters(img: np.ndarray) -> None:
     """Figure 5: Gaussian / median / bilateral on two noise types (with PSNR)."""
     noisy_g = cp.add_gaussian_noise(img, 20)
     noisy_sp = cp.add_salt_pepper_noise(img, 0.04)
@@ -147,7 +155,7 @@ def fig_filters(img):
     _save(fig, "05_filters.png")
 
 
-def fig_pseudocolour(img):
+def fig_pseudocolour(img: np.ndarray) -> None:
     """Figure 6: grayscale -> heat maps."""
     gray = cp.convert_colour_spaces(img)["Gray"]["image"]
     maps = ["JET", "HOT", "INFERNO", "TURBO", "VIRIDIS", "OCEAN"]
@@ -161,15 +169,16 @@ def fig_pseudocolour(img):
     _save(fig, "06_pseudocolour.png")
 
 
-def fig_scratch_vs_opencv(img):
+def fig_scratch_vs_opencv(img: np.ndarray) -> list[dict]:
     """Figure 7 + console table: NumPy-from-scratch vs OpenCV."""
     rows = cp.compare_scratch_vs_opencv(img, repeats=10)
-    print("\n  {:<24}{:>13}{:>13}{:>10}{:>12}{:>14}".format(
-        "Operation", "NumPy (ms)", "OpenCV (ms)", "Speedup", "Mean diff", "% within +-1"))
+    lines = ["{:<24}{:>13}{:>13}{:>10}{:>12}{:>14}".format(
+        "Operation", "NumPy (ms)", "OpenCV (ms)", "Speedup", "Mean diff", "% within +-1")]
     for r in rows:
-        print("  {:<24}{:>13.2f}{:>13.2f}{:>9.1f}x{:>12.3f}{:>13.2f}%".format(
+        lines.append("{:<24}{:>13.2f}{:>13.2f}{:>9.1f}x{:>12.3f}{:>13.2f}%".format(
             r["operation"], r["time_scratch_ms"], r["time_opencv_ms"], r["speedup"],
             r["mean_abs_diff"], r["pct_pixels_within_1"]))
+    log.info("NumPy (from scratch) vs OpenCV:\n" + "\n".join(lines))
 
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.5))
     names = [r["operation"] for r in rows]
@@ -189,8 +198,9 @@ def fig_scratch_vs_opencv(img):
 
 
 # ---------------------------------------------------------------------------
-def main():
+def main() -> None:
     """Run every Part 1 demonstration and save the figures."""
+    setup_logging()
     global plt
     parser = argparse.ArgumentParser(description="Part 1 - colour image processing demo")
     parser.add_argument("--image", help="path to an input image")
@@ -205,22 +215,27 @@ def main():
     if args.webcam:
         img = grab_webcam_frame()
         if img is None:
-            raise SystemExit("No webcam found. Run without --webcam to use the sample image.")
+            log.error("No webcam found. Run without --webcam to use the sample image.")
+            raise SystemExit(1)
     elif args.image:
-        img = load_image(args.image)
+        try:
+            img = load_image(args.image)
+        except FileNotFoundError as e:
+            log.error("%s", e)
+            raise SystemExit(1)
     else:
         img = get_default_image()
-    print(f"Input image: {img.shape[1]}x{img.shape[0]} pixels")
+    log.info(f"Input image: {img.shape[1]}x{img.shape[0]} pixels")
 
     fig_colour_spaces(img)
     fig_histograms(img)
     s_rgb, s_v = fig_equalization(img)
-    print(f"  hue shift: RGB-separate = {s_rgb:.2f} deg, HSV-V only = {s_v:.2f} deg")
+    log.info(f"hue shift: RGB-separate = {s_rgb:.2f} deg, HSV-V only = {s_v:.2f} deg")
     fig_enhancement(img)
     fig_filters(img)
     fig_pseudocolour(img)
     fig_scratch_vs_opencv(img)
-    print(f"\nAll figures written to {OUT}")
+    log.info(f"All figures written to {OUT}")
     if args.show:
         plt.show()
 

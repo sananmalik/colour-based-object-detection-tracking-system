@@ -92,10 +92,12 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 ### 8. Dominant colour with K-Means (`dominant_colour`, `kmeans_numpy`)
 - Only the **central 60 %** of the box is kept, because the corners are usually background. It is resized to 40×40, giving 1600 pixels, and converted to **CIELAB**, where distance matches how different two colours look.
 - **K-Means (k = 3)** groups the pixels into 3 colour clusters:
-  1. Pick 3 random pixels as the cluster centres.
+  1. Pick 3 starting centres with **k-means++**: the first is a random pixel; each next one is a random pixel chosen with probability proportional to its squared distance from the nearest centre so far. The starting centres are therefore spread over different colours.
   2. Assign every pixel to its nearest centre.
   3. Move each centre to the mean of its pixels.
   4. Repeat until the centres stop moving.
+  5. Do steps 1–4 **three times** from different starts and keep the result with the smallest total squared distance (inertia). `cv2.kmeans` does the same (`attempts=3`, `KMEANS_PP_CENTERS`).
+- Why steps 1 and 5 matter: with plain random starts, two centres can begin inside the same colour. K-Means then splits that colour in two and merges two other colours. Our test (`tests/test_scratch_vs_opencv.py`) found this happening; with k-means++ and three attempts it did not happen in 200 of 200 trials.
 - The **largest cluster** gives the dominant colour. Its centre is converted back to BGR, then to HSV, and named with hue rules (`hsv_to_colour_name` in `utils.py`). Low saturation means white, gray or black.
 - If the largest cluster is white, gray or black (windows, tyres, shadows) and a *coloured* cluster holds at least 25 % of the pixels, we report the coloured one. That is why a red car with dark windows is still "Red Car".
 - We wrote K-Means **from scratch in NumPy** (about 1.4 ms per box) and also wired in `cv2.kmeans` (about 0.6 ms) for comparison. `12b_kmeans_palettes.png` shows the 3 clusters found in each box.

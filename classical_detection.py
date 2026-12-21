@@ -25,36 +25,25 @@ Run directly for the desktop (OpenCV window) tools:
 from __future__ import annotations
 
 import argparse
+import logging
+import time
 from collections import OrderedDict, deque
 
 import cv2
 import numpy as np
 
-import time
+from config import BLUR_KSIZE, CAMERA_INDEX, CLUTTER_DEFAULTS, COLOUR_RANGES, MIN_AREA, MORPH_KSIZE
+from utils import DRAW_COLOURS, FPSCounter, ThreadedCapture, load_image, read_frame, setup_logging
 
-from utils import DRAW_COLOURS, FPSCounter, ThreadedCapture, load_image
+log = logging.getLogger(__name__)
 
-# ===========================================================================
-# Default HSV ranges (OpenCV: H 0-179, S 0-255, V 0-255)
-# ---------------------------------------------------------------------------
-# Each colour is a list of (lower, upper) ranges. RED needs TWO ranges because
-# red hue sits at both ends of the hue circle (near 0 and near 179).
-# S_min / V_min reject grayish and very dark pixels (hue is unreliable there).
-# ===========================================================================
-COLOUR_RANGES = {
-    "red":    [((0, 100, 70), (9, 255, 255)), ((170, 100, 70), (179, 255, 255))],
-    "orange": [((10, 100, 100), (21, 255, 255))],
-    "yellow": [((22, 90, 100), (34, 255, 255))],
-    "green":  [((35, 70, 50), (85, 255, 255))],
-    "blue":   [((95, 100, 50), (128, 255, 255))],
-    "purple": [((129, 60, 50), (160, 255, 255))],
-}
+# The default HSV ranges (COLOUR_RANGES) and other settings are in config.py.
 
 
 # ===========================================================================
 # Step 1-3: pre-processing and thresholding
 # ===========================================================================
-def preprocess(img_bgr: np.ndarray, blur_ksize: int = 5) -> np.ndarray:
+def preprocess(img_bgr: np.ndarray, blur_ksize: int = BLUR_KSIZE) -> np.ndarray:
     """Gaussian blur (reduces noise that would create small false blobs) then HSV."""
     if blur_ksize and blur_ksize > 1:
         k = blur_ksize if blur_ksize % 2 else blur_ksize + 1
@@ -165,7 +154,7 @@ def classify_shape(contour: np.ndarray) -> str:
     return "polygon"
 
 
-def find_objects(mask: np.ndarray, min_area: int = 500, max_area: int | None = None) -> list[dict]:
+def find_objects(mask: np.ndarray, min_area: int = MIN_AREA, max_area: int | None = None) -> list[dict]:
     """Find external contours in a binary mask and describe each object.
 
     Returns a list of dicts: contour, bbox (x, y, w, h), area, centroid (cx, cy),
@@ -206,7 +195,6 @@ def find_objects(mask: np.ndarray, min_area: int = 500, max_area: int | None = N
 # so this filter is meant for plain objects (balls, blocks, toys); it is
 # therefore OFF by default.
 # ===========================================================================
-CLUTTER_DEFAULTS = {"min_solidity": 0.75, "texture_base": 0.8, "texture_per_noise": 0.06}
 
 
 def noise_sigma(gray: np.ndarray) -> float:
@@ -272,7 +260,8 @@ def adaptive_sv(hsv: np.ndarray, v_ratio: float = 0.25, s_ratio: float = 0.60) -
 # Full detector
 # ===========================================================================
 def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min: int | None = None,
-                   v_min: int | None = None, blur_ksize: int = 5, morph_ksize: int = 5, min_area: int = 500,
+                   v_min: int | None = None, blur_ksize: int = BLUR_KSIZE, morph_ksize: int = MORPH_KSIZE,
+                   min_area: int = MIN_AREA,
                    adaptive: bool = False, clutter_filter: bool | dict = False,
                    timings: dict | None = None) -> tuple[list[dict], dict]:
     """Detect objects of every requested colour.
@@ -318,8 +307,8 @@ def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min:
     return detections, masks
 
 
-def detect_custom_range(img_bgr: np.ndarray, lower: tuple, upper: tuple, blur_ksize: int = 5,
-                        morph_ksize: int = 5, min_area: int = 500,
+def detect_custom_range(img_bgr: np.ndarray, lower: tuple, upper: tuple, blur_ksize: int = BLUR_KSIZE,
+                        morph_ksize: int = MORPH_KSIZE, min_area: int = MIN_AREA,
                         timings: dict | None = None) -> tuple[list[dict], np.ndarray, np.ndarray]:
     """Detection with a user-chosen HSV range (used by the sliders/trackbars).
     Returns (detections, raw_mask, cleaned_mask). timings: as in detect_colours."""
@@ -374,7 +363,7 @@ def draw_detections(img_bgr: np.ndarray, detections: list[dict], show_contour: b
     return out
 
 
-def _label(img, text, org, colour):
+def _label(img: np.ndarray, text: str, org: tuple[int, int], colour: tuple[int, int, int]) -> None:
     """Text with a filled background so it is readable on any image."""
     (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
     x, y = org
@@ -384,7 +373,7 @@ def _label(img, text, org, colour):
     cv2.putText(img, text, (x + 2, y - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, text_col, 1, cv2.LINE_AA)
 
 
-def _panel(img, lines):
+def _panel(img: np.ndarray, lines: list[str]) -> None:
     """Semi-transparent info panel in the bottom-left corner."""
     h = 20 * len(lines) + 10
     w = max(cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0] for t in lines) + 16
@@ -468,7 +457,8 @@ class CentroidTracker:
         return img
 
 
-def process_frame(frame: np.ndarray, tracker=None, fps: float | None = None, **detect_kwargs) -> np.ndarray:
+def process_frame(frame: np.ndarray, tracker: object | None = None, fps: float | None = None,
+                  **detect_kwargs) -> np.ndarray:
     """Detect + (optionally) track + draw on one video frame.
     Returns (annotated_frame, detections)."""
     dets, _ = detect_colours(frame, **detect_kwargs)
@@ -484,7 +474,7 @@ def process_frame(frame: np.ndarray, tracker=None, fps: float | None = None, **d
 # Desktop tools (OpenCV windows) - need a display; the Streamlit app has
 # slider equivalents for these.
 # ===========================================================================
-def run_trackbar_tuner(image_path: str | None = None, camera_index: int = 0) -> None:
+def run_trackbar_tuner(image_path: str | None = None, camera_index: int = CAMERA_INDEX) -> None:
     """Interactive HSV range picker with OpenCV trackbars.
 
     Move the sliders until only your object is white in the mask.
@@ -500,14 +490,20 @@ def run_trackbar_tuner(image_path: str | None = None, camera_index: int = 0) -> 
         cv2.createTrackbar(name, win, val, maxima[name], lambda _: None)
 
     cap = None if image_path else cv2.VideoCapture(camera_index)
-    still = load_image(image_path) if image_path else None
+    try:
+        still = load_image(image_path) if image_path else None
+    except FileNotFoundError as e:
+        log.error("%s", e)
+        raise SystemExit(1)
     if cap is not None and not cap.isOpened():
-        raise SystemExit("Could not open webcam. Use --image <path> instead.")
-    print("Adjust sliders. 'p' = print range, 'q' = quit.")
+        log.error("Could not open camera %d. Use --image <path> instead.", camera_index)
+        raise SystemExit(1)
+    log.info("Adjust the sliders. Keys: p = print the range, q = quit.")
     while True:
         if cap is not None:
             ok, frame = cap.read()
             if not ok:
+                log.warning("The camera stopped sending frames.")
                 break
         else:
             frame = still.copy()
@@ -523,7 +519,7 @@ def run_trackbar_tuner(image_path: str | None = None, camera_index: int = 0) -> 
         cv2.imshow(win, cv2.resize(np.vstack([top, bottom]), None, fx=0.6, fy=0.6))
         key = cv2.waitKey(30) & 0xFF
         if key == ord("p"):
-            print(f"lower={lower}, upper={upper}")
+            log.info("lower=%s, upper=%s", lower, upper)
         elif key in (ord("q"), 27):
             break
     if cap is not None:
@@ -542,16 +538,18 @@ def run_live_tracking(source: int | str = 0, colours: list[str] | None = None, s
     is_camera = isinstance(source, int)
     cap = ThreadedCapture(source) if is_camera else cv2.VideoCapture(source)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open video source: {source}")
+        cap.release()
+        log.error("Could not open video source: %s", source)
+        raise SystemExit(1)
     tracker, fps = make_tracker(tracker_kind), FPSCounter()
-    writer = None
+    writer, n = None, 0
     while True:
-        ok, frame = cap.read()
+        ok, frame = read_frame(cap)  # waits for a camera frame, gives up after a few seconds
         if not ok:
-            if is_camera and cap.running:  # no new camera frame yet
-                time.sleep(0.005)
-                continue
+            if n == 0:
+                log.error("No frames received from %s.", source)
             break
+        n += 1
         out, _ = process_frame(frame, tracker, fps=fps.tick(), colours=colours)
         if save_path:
             if writer is None:
@@ -580,6 +578,7 @@ if __name__ == "__main__":
     ap.add_argument("--save", help="save the tracking output video to this path")
     ap.add_argument("--tracker", choices=["kalman", "centroid"], default="kalman", help="tracking method")
     args = ap.parse_args()
+    setup_logging()
     if args.tune:
         run_trackbar_tuner(args.image)
     elif args.track:

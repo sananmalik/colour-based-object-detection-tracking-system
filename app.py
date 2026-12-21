@@ -15,6 +15,7 @@ shared helpers are in app_common.py, styling in styles.py and reusable
 interface pieces in ui_components.py.
 """
 
+import logging
 import tempfile
 from pathlib import Path
 
@@ -24,10 +25,15 @@ import streamlit as st
 
 import evaluation as ev
 import ui_components as ui
-from app_common import CLASS_NAME, COURSE, INSTRUCTOR, PAGES, PROJECT_TITLE, SUBTITLE, TEAM
+from app_common import PAGES
 from app_pages import about, colour_detection, colour_spaces, comparison, enhancement, home, yolo_page
-from utils import (SAMPLE_DIR, load_image, load_image_from_bytes, make_test_image, make_test_video,
-                   resize_keep_aspect)
+from config import (CLASS_NAME, COURSE, DEFAULT_MAX_SIDE, IMAGE_TYPES, INSTRUCTOR, MAX_IMAGE_MB, MAX_VIDEO_MB,
+                    PROJECT_TITLE, SAMPLE_DIR, SUBTITLE, TEAM, VIDEO_TYPES)
+from utils import (load_image, load_image_from_bytes, make_test_image, make_test_video, resize_keep_aspect,
+                   setup_logging)
+
+setup_logging()
+log = logging.getLogger("app")
 
 st.set_page_config(page_title="Colour Detection and Tracking", page_icon=None, layout="wide",
                    initial_sidebar_state="expanded")
@@ -50,16 +56,16 @@ with st.sidebar.expander("Input source", expanded=True):
         input_name = st.selectbox("Sample image", list(samples))
         key = samples[input_name]
     elif source == "Upload image":
-        upload = st.file_uploader("Upload image", type=["jpg", "jpeg", "png", "bmp", "webp"])
+        upload = st.file_uploader("Upload image", type=IMAGE_TYPES, help=f"At most {MAX_IMAGE_MB} MB.")
     elif source == "Webcam":
         st.caption("Take a snapshot with the browser camera. Live processing is available on the "
                    "Colour Detection and YOLO Detection pages.")
         shot = st.camera_input("Webcam snapshot", label_visibility="collapsed")
     else:
-        video_upload = st.file_uploader("Upload video", type=["mp4", "avi", "mov", "mkv"])
+        video_upload = st.file_uploader("Upload video", type=VIDEO_TYPES, help=f"At most {MAX_VIDEO_MB} MB.")
 
 with st.sidebar.expander("Image size and lighting"):
-    max_side = st.slider("Maximum image side (px)", 320, 1280, 720, 40,
+    max_side = st.slider("Maximum image side (px)", 320, 1280, DEFAULT_MAX_SIDE, 40,
                          help="Large images are reduced to keep processing fast on a CPU.")
     condition = st.selectbox("Simulated lighting condition", list(ev.CONDITIONS),
                              help="The same conditions used in the evaluation (Part 3).")
@@ -74,30 +80,50 @@ if source == "Sample images":
         path = SAMPLE_DIR / key
         if not path.exists() and key in ("bus.jpg", "zidane.jpg"):
             ev._real_images()  # copies the Ultralytics sample images if the package is installed
-        img = load_image(path, max_side) if path.exists() else make_test_image()
+        try:
+            img = load_image(path, max_side) if path.exists() else make_test_image()
+        except FileNotFoundError:  # the file exists but is damaged
+            log.warning("Sample image could not be read: %s", path)
+            img = make_test_image()
 elif source == "Upload image" and upload is not None:
     input_name = upload.name
-    try:
-        img = load_image_from_bytes(upload.getvalue(), max_side)
-    except ValueError:
-        st.error("This file could not be read as an image. Please upload a valid JPG, PNG, BMP or WEBP file.")
+    if upload.size > MAX_IMAGE_MB * 1024 * 1024:
+        st.error(f"This image is {upload.size / 1024 / 1024:.0f} MB; the limit is {MAX_IMAGE_MB} MB. "
+                 "Please upload a smaller image.")
+    else:
+        try:
+            img = load_image_from_bytes(upload.getvalue(), max_side)
+        except ValueError as e:
+            log.warning("Invalid image upload %s: %s", upload.name, e)
+            st.error(f"{upload.name} could not be used: {e} Please upload a JPG, PNG, BMP or WEBP image.")
 elif source == "Webcam" and shot is not None:
     try:
         img = load_image_from_bytes(shot.getvalue(), max_side)
-    except ValueError:
+    except ValueError as e:
+        log.warning("Invalid camera photo: %s", e)
         st.error("The camera photo could not be read. Please take the photo again.")
 elif source == "Video":
     input_name = video_upload.name if video_upload is not None else "Test video (synthetic)"
-    if video_upload is not None:
-        tmp = Path(tempfile.gettempdir()) / f"upload_{video_upload.name}"
-        tmp.write_bytes(video_upload.getvalue())
-        video_path = str(tmp)
+    if video_upload is not None and video_upload.size > MAX_VIDEO_MB * 1024 * 1024:
+        st.error(f"This video is {video_upload.size / 1024 / 1024:.0f} MB; the limit is {MAX_VIDEO_MB} MB. "
+                 "Please upload a shorter video.")
     else:
-        video_path = str(make_test_video())
-    cap = cv2.VideoCapture(video_path)
-    ok, first = cap.read()
-    cap.release()
-    img = resize_keep_aspect(first, max_side) if ok else None
+        if video_upload is not None:
+            # only the extension of the uploaded name is used, so the name cannot point to another folder
+            tmp = Path(tempfile.gettempdir()) / f"upload_{video_upload.file_id}{Path(video_upload.name).suffix.lower()}"
+            tmp.write_bytes(video_upload.getvalue())
+            video_path = str(tmp)
+        else:
+            video_path = str(make_test_video())
+        cap = cv2.VideoCapture(video_path)
+        ok, first = cap.read()
+        cap.release()
+        if ok:
+            img = resize_keep_aspect(first, max_side)
+        else:
+            log.warning("Video could not be read: %s", input_name)
+            st.error(f"{input_name} could not be read as a video. Please upload an MP4, AVI, MOV or MKV file.")
+            video_path = None
 
 if img is not None and condition != "normal":
     img = ev.CONDITIONS[condition](img, np.random.default_rng(0))
@@ -131,5 +157,10 @@ inp = {"img": img, "source": source, "video_path": video_path, "max_side": max_s
 RENDER = {"Home": home.render, "Colour Spaces": colour_spaces.render, "Enhancement": enhancement.render,
           "Colour Detection": colour_detection.render, "YOLO Detection": yolo_page.render,
           "Comparison": comparison.render, "About": about.render}
-RENDER[page](inp)
+try:
+    RENDER[page](inp)
+except Exception as e:  # last safety net: a clear message instead of a stack trace in the page
+    log.exception("Page %s failed", page)
+    st.error(f"Something went wrong on this page: {e}. Try another input or reset the settings; "
+             "the full error is in the terminal where the app runs.")
 ui.sidebar_footer([", ".join(n for n, _ in TEAM), f"{CLASS_NAME}, {COURSE}", f"Instructor: {INSTRUCTOR}"])

@@ -79,7 +79,8 @@ def convert_colour_spaces(img_bgr: np.ndarray) -> dict:
     ycrcb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
 
-    def split(img, names):
+    def split(img: np.ndarray, names: str) -> dict:
+        """One entry per channel: {name: channel image}."""
         return {n: img[:, :, i] for i, n in enumerate(names)}
 
     return {
@@ -184,7 +185,8 @@ def contrast_stretching(img_bgr: np.ndarray, low_pct: float = 2, high_pct: float
     preserve_colour=True  -> stretch only the V channel of HSV (no colour shift)
     preserve_colour=False -> stretch each B, G, R channel separately
     """
-    def stretch(ch):
+    def stretch(ch: np.ndarray) -> np.ndarray:
+        """Stretch one channel between its low and high percentile."""
         lo, hi = np.percentile(ch, [low_pct, high_pct])
         if hi - lo < 1:
             return ch.copy()
@@ -259,7 +261,7 @@ def add_salt_pepper_noise(img: np.ndarray, amount: float = 0.03, seed: int = 0) 
     return out
 
 
-def _odd(k):
+def _odd(k: int) -> int:
     """Kernel sizes must be odd (so the kernel has a centre pixel)."""
     k = int(k)
     return k if k % 2 == 1 else k + 1

@@ -2,6 +2,8 @@
 Colour Spaces page: channels, histograms, equalization and from-scratch code.
 """
 
+from __future__ import annotations
+
 import streamlit as st
 
 import colour_processing as cp
@@ -9,7 +11,7 @@ import ui_components as ui
 from app_common import download_png, histogram_fig
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """Colour Spaces page: channels, histograms and from-scratch vs OpenCV."""
     img = inp["img"]
     input_caption = inp["caption"]

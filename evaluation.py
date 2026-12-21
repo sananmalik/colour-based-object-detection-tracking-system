@@ -33,8 +33,10 @@ Run the experiments with:  python run_part3_demo.py   (writes CSVs, tables, char
 from __future__ import annotations
 
 import json
+import logging
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, Callable
 
 
 import cv2
@@ -43,7 +45,15 @@ import pandas as pd
 
 import classical_detection as cd
 import colour_processing as cp
-from utils import OUTPUT_DIR, SAMPLE_DIR, bgr_to_colour_name, load_image, make_test_video
+from config import OUTPUT_DIR, SAMPLE_DIR, YOLO_CONF
+from utils import bgr_to_colour_name, load_image, make_test_video
+
+if TYPE_CHECKING:  # only for type hints; YOLO is imported when it is used
+    from yolo_detection import YOLODetector
+
+log = logging.getLogger(__name__)
+
+Detector = Callable[[np.ndarray], list[dict]]  # image -> detections
 
 OUT = OUTPUT_DIR / "part3"
 
@@ -58,7 +68,7 @@ SHAPES = ["circle", "square", "rectangle", "triangle"]
 # ===========================================================================
 # 1. Synthetic scenes with ground truth
 # ===========================================================================
-def _clutter_background(h, w, rng):
+def _clutter_background(h: int, w: int, rng: np.random.Generator) -> np.ndarray:
     """Busy background: texture + many random coloured strokes and small blobs."""
     bg = rng.integers(90, 200, (h // 8, w // 8, 3), dtype=np.uint8)
     bg = cv2.resize(bg, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -135,7 +145,7 @@ def make_scene(seed: int, width: int = 640, height: int = 480, n_objects: int | 
 # ===========================================================================
 # 2. Test conditions (each takes an image and a random generator)
 # ===========================================================================
-def _shadow(img, rng):
+def _shadow(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Darken a random half-plane region to 45 % (like a cast shadow)."""
     h, w = img.shape[:2]
     mask = np.zeros((h, w), np.uint8)
@@ -214,16 +224,16 @@ def detect_hsv_improved(img: np.ndarray) -> list[dict]:
 _YOLO = {}
 
 
-def get_yolo(imgsz=640, model_path=None, naming="hsv"):
+def get_yolo(imgsz: int = 640, model_path: str | None = None, naming: str = "hsv") -> YOLODetector:
     """Load a YOLO model once and reuse it (loading takes ~1 s)."""
     from yolo_detection import DEFAULT_MODEL, YOLODetector
     key = (imgsz, str(model_path or DEFAULT_MODEL), naming)
     if key not in _YOLO:
-        _YOLO[key] = YOLODetector(model_path or DEFAULT_MODEL, conf=0.35, imgsz=imgsz, naming=naming)
+        _YOLO[key] = YOLODetector(model_path or DEFAULT_MODEL, conf=YOLO_CONF, imgsz=imgsz, naming=naming)
     return _YOLO[key]
 
 
-def _yolo_boxes(dets):
+def _yolo_boxes(dets: list[dict]) -> list[dict]:
     """YOLO (x1, y1, x2, y2) detections -> evaluation format with (x, y, w, h) boxes."""
     out = []
     for d in dets:
@@ -320,7 +330,7 @@ def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
 # ===========================================================================
 # Experiment 1: accuracy on synthetic scenes
 # ===========================================================================
-def _scene(cond, seed):
+def _scene(cond: str, seed: int) -> tuple[np.ndarray, list[dict]]:
     """Test scene for a condition: (image, ground truth)."""
     if cond == "cluttered background":
         return make_scene(seed, clutter=True)
@@ -425,11 +435,13 @@ ABLATION = {
 }
 
 
-def _ablation_detector(opts):
+def _ablation_detector(opts: dict) -> Detector:
+    """Classical detector with the options of one ablation row ("enhance" adds the enhancement step)."""
     opts = dict(opts)
     enhance = opts.pop("enhance", False)
 
-    def fn(img):
+    def fn(img: np.ndarray) -> list[dict]:
+        """Detect with these options."""
         src = enhance_for_detection(img) if enhance else img
         return cd.detect_colours(src, colours=list(SCENE_COLOURS), **opts)[0]
     return fn
@@ -471,7 +483,8 @@ def run_naming(n_images: int = 40, seed: int = 100) -> pd.DataFrame:
 REAL_IMAGES = ["bus.jpg", "zidane.jpg", "fruits.jpg"]
 
 
-def _real_images():
+def _real_images() -> dict[str, np.ndarray]:
+    """{file name: image} for the real photos in REAL_IMAGES that are available."""
     imgs = {}
     try:  # copy Ultralytics' bundled test images if needed
         import shutil
@@ -488,19 +501,23 @@ def _real_images():
     return imgs
 
 
-def _classical_real(img):
+def _classical_real(img: np.ndarray) -> list[dict]:
+    """HSV threshold on a real photo (larger minimum area for photos)."""
     return cd.detect_colours(img, min_area=1500)[0]
 
 
-def _classical_real_enh(img):
+def _classical_real_enh(img: np.ndarray) -> list[dict]:
+    """HSV threshold after the enhancement step."""
     return cd.detect_colours(enhance_for_detection(img), min_area=1500)[0]
 
 
-def _classical_real_adaptive(img):
+def _classical_real_adaptive(img: np.ndarray) -> list[dict]:
+    """HSV threshold with adaptive S and V minimums."""
     return cd.detect_colours(img, min_area=1500, adaptive=True)[0]
 
 
-def _yolo_lab(img):
+def _yolo_lab(img: np.ndarray) -> list[dict]:
+    """YOLOv8n with CIELAB colour naming, in the evaluation box format."""
     return _yolo_boxes(get_yolo(naming="lab").detect(img))
 
 
@@ -542,15 +559,23 @@ def load_labelled_photos(max_side: int = 640) -> list[tuple[str, np.ndarray, lis
     Boxes are rescaled to the resized image."""
     out = []
     for js in sorted(LABEL_DIR.glob("*.json")):
-        meta = json.loads(js.read_text())
-        path = SAMPLE_DIR / meta["image"]
-        if not path.exists():
+        try:  # a broken label file is skipped with a warning instead of stopping the whole evaluation
+            meta = json.loads(js.read_text())
+            path = SAMPLE_DIR / meta["image"]
+            if not path.exists():
+                log.warning("%s: photo %s not found, skipped", js.name, meta["image"])
+                continue
+            full = cv2.imread(str(path))
+            if full is None:
+                log.warning("%s: photo %s could not be read, skipped", js.name, meta["image"])
+                continue
+            img = load_image(path, max_side)
+            s = img.shape[1] / full.shape[1]
+            gt = [{"bbox": tuple(int(round(v * s)) for v in o["bbox"]), "colour": o["colour"],
+                   "name": o.get("name", "")} for o in meta["objects"]]
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+            log.warning("%s: invalid label file (%s), skipped", js.name, e)
             continue
-        full = cv2.imread(str(path))
-        img = load_image(path, max_side)
-        s = img.shape[1] / full.shape[1]
-        gt = [{"bbox": tuple(int(round(v * s)) for v in o["bbox"]), "colour": o["colour"],
-               "name": o.get("name", "")} for o in meta["objects"]]
         out.append((meta["image"], img, gt))
     return out
 
@@ -668,7 +693,8 @@ def make_tracking_sequence(seed: int, n_frames: int = 120, width: int = 640, hei
     return frames, gts
 
 
-def _xywh(d):
+def _xywh(d: dict) -> tuple:
+    """Box of a detection as (x, y, w, h), whatever format it was stored in."""
     b = d["bbox"]
     if d.get("box_format") == "xyxy":
         return (b[0], b[1], b[2] - b[0], b[3] - b[1])
@@ -702,7 +728,8 @@ def mot_metrics(outputs: list[list[dict]], gts: list[list[dict]], iou_thr: float
             "false positives": fp, "ground-truth objects": n_gt}
 
 
-def _classical_track_dets(frame):
+def _classical_track_dets(frame: np.ndarray) -> list[dict]:
+    """Classical detections used as tracker input (smaller minimum area for the balls)."""
     return cd.detect_colours(frame, colours=TRACK_COLOURS, min_area=200)[0]
 
 
@@ -711,8 +738,10 @@ def tracking_methods(include_yolo: bool = True) -> dict:
     from tracking import KalmanTracker
     from yolo_detection import FrameSkipper
 
-    def with_tracker(make):
-        def factory():
+    def with_tracker(make: Callable) -> Callable:
+        """Factory that builds a new tracker and returns step(frame)."""
+        def factory() -> Callable:
+            """New tracker, returned as step(frame) -> tracked objects."""
             tr = make()
             return lambda f: tr.update(_classical_track_dets(f))
         return factory
@@ -726,11 +755,13 @@ def tracking_methods(include_yolo: bool = True) -> dict:
     if include_yolo and custom_yolo_available():
         from yolo_detection import CUSTOM_MODEL, YOLODetector
 
-        def bytetrack():
-            det = YOLODetector(CUSTOM_MODEL, conf=0.35, imgsz=416)  # fresh model = fresh ByteTrack state
+        def bytetrack() -> Callable:
+            """Fresh YOLO + ByteTrack step function."""
+            det = YOLODetector(CUSTOM_MODEL, conf=YOLO_CONF, imgsz=416)  # fresh model = fresh ByteTrack state
             return lambda f: det.track(f)
 
-        def yolo_kalman():
+        def yolo_kalman() -> Callable:
+            """Fresh YOLO + our Kalman tracker step function."""
             det = get_yolo(416, CUSTOM_MODEL)
             tr = KalmanTracker(max_distance=80, max_missing=15, box_format="xyxy")
             return lambda f: tr.update(det.detect(f))
@@ -847,7 +878,7 @@ def run_stage_timing(n_images: int = 20, include_yolo: bool = True, seed: int = 
 # ===========================================================================
 # Line-crossing counter (counting.py)
 # ===========================================================================
-def run_line_counting(n_sequences: int = 5, n_frames: int = 120, seed: int = 500, positions=(0.25, 0.5),
+def run_line_counting(n_sequences: int = 5, n_frames: int = 120, seed: int = 500, positions: tuple = (0.25, 0.5),
                       include_yolo: bool = True) -> pd.DataFrame:
     """How well each tracker counts balls crossing a vertical line.
 
@@ -902,8 +933,10 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
         frames.append(f)
     cap.release()
 
-    def loop(fn):
-        def run():
+    def loop(fn: Callable) -> Callable[[], None]:
+        """Function that runs fn on every frame (timed by time_function)."""
+        def run() -> None:
+            """Process every frame once."""
             for f in frames:
                 fn(f)
         return run
@@ -931,7 +964,7 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
             onnx640 = get_yolo(640, export_onnx(DEFAULT_MODEL, 640))
             tests["YOLOv8n 640 ONNX + K-Means"] = loop(lambda f: onnx640.detect(f))
         except Exception as e:  # onnx / onnxruntime not installed
-            print(f"  ONNX test skipped: {e}")
+            log.warning("ONNX test skipped: %s", e)
         skip = FrameSkipper(y640.detect, 2)  # IMPROVEMENT 10
         tests["YOLOv8n 640 + K-Means, every 2nd frame"] = loop(skip)
     rows = []

@@ -22,18 +22,24 @@ Usage
     python run_part3_demo.py --no-yolo # classical methods only
 """
 
+from __future__ import annotations
+
 import argparse
+import logging
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 import evaluation as ev  # noqa: E402
-from utils import bgr_to_rgb  # noqa: E402
+from utils import bgr_to_rgb, setup_logging  # noqa: E402
 
 OUT = ev.OUT
+
+log = logging.getLogger(__name__)
 
 # ---- Chart style: one fixed colour per method on every chart ---------------
 METHOD_COLOURS = {                     # listed in palette order, so neighbouring bars stay distinguishable
@@ -54,14 +60,17 @@ plt.rcParams.update({
 })
 
 
-def _save(fig, name):
+def _save(fig: plt.Figure, name: str) -> None:
+    """Save a figure into outputs/part3/ and close it."""
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / name, dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"  saved outputs/part3/{name}")
+    log.info(f"saved outputs/part3/{name}")
 
 
-def grouped_bars(ax, df, x_col, y_col, methods, ylabel, ylim=None, err_col=None, colours=None):
+def grouped_bars(ax: plt.Axes, df: pd.DataFrame, x_col: str, y_col: str, methods: list[str], ylabel: str,
+                 ylim: tuple | None = None, err_col: str | None = None,
+                 colours: dict | None = None) -> tuple[np.ndarray, float]:
     """Grouped bar chart with a thin white gap between neighbouring bars (optional error bars)."""
     colours = colours or METHOD_COLOURS
     cats = list(dict.fromkeys(df[x_col]))
@@ -86,7 +95,7 @@ def grouped_bars(ax, df, x_col, y_col, methods, ylabel, ylim=None, err_col=None,
 
 
 # ---------------------------------------------------------------------------
-def fig_conditions():
+def fig_conditions() -> None:
     """Figure 15: example scenes under each lighting condition."""
     ex = ev.make_condition_examples()
     fig, axes = plt.subplots(2, 4, figsize=(17, 7.2))
@@ -100,12 +109,13 @@ def fig_conditions():
     _save(fig, "15_condition_examples.png")
 
 
-def fig_brightness(sweep, colour):
+def fig_brightness(sweep: pd.DataFrame, colour: pd.DataFrame) -> None:
     """Figure 16: RGB vs HSV values as brightness drops."""
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.4))
     b = sweep["brightness"]
 
-    def end_label(ax, y, text, col):
+    def end_label(ax: plt.Axes, y: pd.Series, text: str, col: str) -> None:
+        """Draw one line and write its name at the right end."""
         ax.annotate(text, (b.iloc[-1], y.iloc[-1]), xytext=(6, 0), textcoords="offset points",
                     va="center", color=TEXT, fontsize=9)
         ax.plot(b, y, color=col, lw=2)
@@ -141,7 +151,7 @@ def fig_brightness(sweep, colour):
     _save(fig, "16_hsv_vs_rgb_brightness.png")
 
 
-def fig_f1(acc, methods):
+def fig_f1(acc: pd.DataFrame, methods: list[str]) -> None:
     """Figure 17: F1 by condition with error bars."""
     fig, ax = plt.subplots(figsize=(15, 4.8))
     grouped_bars(ax, acc, "condition", "f1", methods, "F1 score (IoU >= 0.5 and correct colour)", (0, 1.08),
@@ -151,7 +161,7 @@ def fig_f1(acc, methods):
     _save(fig, "17_f1_by_condition.png")
 
 
-def fig_fps(fps):
+def fig_fps(fps: pd.DataFrame) -> None:
     """Figure 18: speed of each method on the CPU."""
     fps = fps.sort_values("fps")
     fig, ax = plt.subplots(figsize=(10, 0.55 * len(fps) + 1.2))
@@ -175,7 +185,7 @@ def fig_fps(fps):
     _save(fig, "18_fps_chart.png")
 
 
-def fig_counts(acc, methods):
+def fig_counts(acc: pd.DataFrame, methods: list[str]) -> None:
     """Figure 19: detections per image vs ground truth."""
     fig, ax = plt.subplots(figsize=(14, 4.8))
     x, w = grouped_bars(ax, acc, "condition", "detections_per_image", methods, "Detections per image")
@@ -194,7 +204,7 @@ REAL_COLOURS = {"HSV threshold": "#257de0", "HSV + enhancement": "#f47230", "HSV
                 "YOLOv8n + K-Means": "#f2a600", "YOLOv8n + K-Means (LAB naming)": "#ee7fac"}
 
 
-def fig_real(real):
+def fig_real(real: pd.DataFrame) -> None:
     """Figure 20: real-photo robustness."""
     methods = [m for m in REAL_COLOURS if m in set(real["method"])]
     fig, axes = plt.subplots(1, 2, figsize=(16, 4.6))
@@ -208,7 +218,7 @@ def fig_real(real):
     _save(fig, "20_real_photo_robustness.png")
 
 
-def _heatmap(ax, table, fmt="{:.2f}", vmax=1.0):
+def _heatmap(ax: plt.Axes, table: pd.DataFrame, fmt: str = "{:.2f}", vmax: float = 1.0) -> None:
     """Annotated heatmap with a single-hue sequential scale (light = low, dark = high)."""
     vals = table.values.astype(float)
     ax.imshow(vals, cmap=SEQ_CMAP, vmin=0, vmax=vmax, aspect="auto")
@@ -222,7 +232,7 @@ def _heatmap(ax, table, fmt="{:.2f}", vmax=1.0):
                     color="white" if v > 0.55 * vmax else TEXT)
 
 
-def fig_confusion(confusion, methods):
+def fig_confusion(confusion: pd.DataFrame, methods: list[str]) -> None:
     """Figure 21: colour confusion matrices."""
     shown = [m for m in methods if m in set(confusion["method"])]
     fig, axes = plt.subplots(1, len(shown), figsize=(4.6 * len(shown), 4.2))
@@ -237,7 +247,7 @@ def fig_confusion(confusion, methods):
     _save(fig, "21_colour_confusion.png")
 
 
-def fig_ablation(abl):
+def fig_ablation(abl: pd.DataFrame) -> None:
     """Figure 22: ablation study heatmap."""
     table = abl.pivot(index="variant", columns="condition", values="f1")
     table = table.reindex(index=list(ev.ABLATION), columns=ev.ALL_CONDITIONS)
@@ -248,7 +258,7 @@ def fig_ablation(abl):
     _save(fig, "22_ablation.png")
 
 
-def fig_tracking(trk):
+def fig_tracking(trk: pd.DataFrame) -> None:
     """Figure 23: tracking accuracy (MOTA and ID switches)."""
     fig, axes = plt.subplots(1, 2, figsize=(15, 0.5 * len(trk) + 1.6), sharey=True)
     y = np.arange(len(trk))[::-1]
@@ -272,7 +282,7 @@ def fig_tracking(trk):
     _save(fig, "23_tracking.png")
 
 
-def fig_naming(naming):
+def fig_naming(naming: pd.DataFrame) -> None:
     """Figure 24: HSV vs CIELAB colour naming accuracy."""
     long = naming.melt(id_vars="condition", value_vars=["HSV rules", "CIELAB distance"], var_name="method",
                        value_name="accuracy")
@@ -289,7 +299,7 @@ FILTER_COLOURS = {"No filter": "#666666", "Gaussian 5x5": "#257de0", "Median 5x5
                   "Bilateral (d = 9)": "#00b894"}
 
 
-def fig_noise(noise):
+def fig_noise(noise: pd.DataFrame) -> None:
     """Figure 25: F1 against noise level for each filter applied before detection."""
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.2), sharey=True)
     for ax, (kind, part) in zip(axes, noise.groupby("noise", sort=False)):
@@ -306,7 +316,7 @@ def fig_noise(noise):
     _save(fig, "25_noise_filters.png")
 
 
-def fig_stage_timing(stages):
+def fig_stage_timing(stages: pd.DataFrame) -> None:
     """Figure 26: time of every stage of each pipeline (ms per 640x480 image)."""
     pipes = list(stages["pipeline"].unique())
     fig, axes = plt.subplots(1, len(pipes), figsize=(5 * len(pipes), 3.2))
@@ -326,7 +336,7 @@ def fig_stage_timing(stages):
     _save(fig, "26_stage_timing.png")
 
 
-def fig_real_confusion(conf, methods):
+def fig_real_confusion(conf: pd.DataFrame, methods: list[str]) -> None:
     """Figure 27: colour confusion (counts) on the hand-labelled real photos; 'missed' = not found."""
     shown = [m for m in methods if m in set(conf["method"])]
     if not shown:
@@ -347,8 +357,9 @@ def fig_real_confusion(conf, methods):
 
 
 # ---------------------------------------------------------------------------
-def main():
+def main() -> None:
     """Run every Part 3 experiment and save the CSVs, tables and figures."""
+    setup_logging()
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="fewer test images / frames")
     ap.add_argument("--no-yolo", action="store_true", help="skip YOLO (no PyTorch needed)")
@@ -357,56 +368,56 @@ def main():
     methods = ev.default_methods(include_yolo=not args.no_yolo)
     OUT.mkdir(parents=True, exist_ok=True)
 
-    print("1) Accuracy on synthetic scenes (3 independent runs) ...")
+    log.info("1) Accuracy on synthetic scenes (3 independent runs) ...")
     acc, runs, confusion = ev.run_accuracy_repeated(n_images=n_img, methods=methods)
     acc.to_csv(OUT / "accuracy.csv", index=False)
     runs.to_csv(OUT / "accuracy_runs.csv", index=False)
     confusion.to_csv(OUT / "confusion.csv", index=False)
 
-    print("2) Ablation study ...")
+    log.info("2) Ablation study ...")
     abl = ev.run_ablation(n_images=n_img)
     abl.to_csv(OUT / "ablation.csv", index=False)
 
-    print("3) Brightness sweep (HSV vs RGB) ...")
+    log.info("3) Brightness sweep (HSV vs RGB) ...")
     sweep, colour = ev.run_brightness_sweep()
     sweep.to_csv(OUT / "brightness_sweep.csv", index=False)
 
-    print("4) Colour naming (HSV vs LAB) ...")
+    log.info("4) Colour naming (HSV vs LAB) ...")
     naming = ev.run_naming(n_images=n_img)
     naming.to_csv(OUT / "naming.csv", index=False)
 
-    print("5) Tracking ...")
+    log.info("5) Tracking ...")
     trk = ev.run_tracking(n_sequences=n_seq, include_yolo=not args.no_yolo)
     trk.to_csv(OUT / "tracking.csv", index=False)
 
-    print("6) Speed ...")
+    log.info("6) Speed ...")
     fps = ev.run_fps(n_frames, include_yolo=not args.no_yolo)
     fps.to_csv(OUT / "fps.csv", index=False)
 
-    print("7) Hand-labelled real photos ...")
+    log.info("7) Hand-labelled real photos ...")
     lab, real_conf = ev.run_real_labelled(include_yolo=not args.no_yolo, return_confusion=True)
     lab.to_csv(OUT / "real_labelled.csv", index=False)
     real_conf.to_csv(OUT / "real_confusion.csv", index=False)
 
-    print("9) Noise: filter before detection ...")
+    log.info("9) Noise: filter before detection ...")
     noise = ev.run_noise_filters(n_images=10 if args.quick else 20)
     noise.to_csv(OUT / "noise_filters.csv", index=False)
 
-    print("10) Line-crossing counter ...")
+    log.info("10) Line-crossing counter ...")
     count = ev.run_line_counting(n_sequences=n_seq, include_yolo=not args.no_yolo)
     count.to_csv(OUT / "line_counting.csv", index=False)
 
-    print("11) Time per pipeline stage ...")
+    log.info("11) Time per pipeline stage ...")
     stages = ev.run_stage_timing(n_images=10 if args.quick else 20, include_yolo=not args.no_yolo)
     stages.to_csv(OUT / "stage_timing.csv", index=False)
 
     real = None
     if not args.no_yolo:
-        print("8) Robustness on real photos ...")
+        log.info("8) Robustness on real photos ...")
         real = ev.run_real_robustness()
         real.to_csv(OUT / "real_robustness.csv", index=False)
 
-    print("Figures:")
+    log.info("Figures:")
     fig_conditions()
     fig_brightness(sweep, colour)
     fig_f1(acc, list(methods))
@@ -462,10 +473,9 @@ def main():
            "\n## Table 12: Time per pipeline stage (ms per 640x480 image)\n",
            ev.df_to_markdown(stages, "{:.2f}")]
     (OUT / "results_table.md").write_text("\n".join(md) + "\n")
-    print("  saved outputs/part3/results_table.md\n")
+    log.info("saved outputs/part3/results_table.md")
     for df in (f1_pm, fps.round(1), trk.round(3), naming.round(0), lab.round(2), abl_t.round(2)):
-        print(df.to_string(index=False))
-        print()
+        log.info("\n%s", df.to_string(index=False))
 
 
 if __name__ == "__main__":

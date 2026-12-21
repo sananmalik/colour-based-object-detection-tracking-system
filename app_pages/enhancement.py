@@ -2,6 +2,8 @@
 Enhancement page: gamma, stretching, CLAHE, white balance, filters, pseudo-colour.
 """
 
+from __future__ import annotations
+
 import cv2
 import streamlit as st
 
@@ -26,7 +28,7 @@ METHOD_NOTES = {
 }
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """Enhancement page: gamma, stretching, CLAHE, white balance, filters, pseudo-colour."""
     img = inp["img"]
     psnr_vals = None

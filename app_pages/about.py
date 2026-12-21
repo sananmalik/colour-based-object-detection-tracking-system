@@ -2,13 +2,16 @@
 About page: team, course, technologies and the list of algorithms.
 """
 
+from __future__ import annotations
+
 import streamlit as st
 
 import ui_components as ui
-from app_common import ALGORITHMS, CLASS_NAME, COURSE, INSTRUCTOR, TEAM
+from app_common import ALGORITHMS
+from config import CLASS_NAME, COURSE, INSTRUCTOR, TEAM
 
 
-def render(inp):
+def render(inp: dict) -> None:
     """About page: team, course, technologies and the list of algorithms."""
     ui.page_header("About", "Project team, course details and the technologies used.")
     ui.section_header("Team")

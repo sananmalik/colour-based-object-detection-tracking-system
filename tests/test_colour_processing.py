@@ -1,5 +1,7 @@
-"""From-scratch implementations must agree with OpenCV."""
-import cv2
+"""Enhancement functions (gamma, white balance, PSNR).
+
+The from-scratch vs OpenCV checks are in test_scratch_vs_opencv.py.
+"""
 import numpy as np
 import pytest
 
@@ -10,26 +12,6 @@ from utils import make_test_image
 @pytest.fixture(scope="module")
 def img():
     return make_test_image()
-
-
-def test_gray_scratch_matches_opencv(img):
-    diff = np.abs(cp.rgb_to_gray_scratch(img).astype(int) - cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(int))
-    assert diff.max() <= 1
-
-
-def test_hsv_scratch_matches_opencv(img):
-    ours = cp.bgr_to_hsv_scratch(img).astype(int)
-    ref = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(int)
-    dh = np.abs(ours[..., 0] - ref[..., 0])
-    dh = np.minimum(dh, 180 - dh)  # hue is circular
-    assert dh.max() <= 1
-    assert np.abs(ours[..., 1:] - ref[..., 1:]).max() <= 1
-
-
-def test_histogram_equalization_scratch_matches_opencv(img):
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    diff = np.abs(cp.histogram_equalization_scratch(gray).astype(int) - cv2.equalizeHist(gray).astype(int))
-    assert diff.mean() < 1.0
 
 
 def test_gamma_identity_and_direction(img):

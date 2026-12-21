@@ -16,13 +16,18 @@ Reusable UI pieces for app.py, so the page code stays short and consistent.
   draw_fps()                      FPS read-out drawn on a video frame
 """
 
+from __future__ import annotations
+
 import base64
 import html
 import itertools
 
 import cv2
 import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from styles import ACCENT, BORDER, CSS, MUTED, TEXT
 from utils import DRAW_COLOURS
@@ -38,24 +43,24 @@ _ids = itertools.count()
 # ---------------------------------------------------------------------------
 # Page structure
 # ---------------------------------------------------------------------------
-def inject_css():
+def inject_css() -> None:
     """Insert the app's stylesheet (from styles.py) once per run."""
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-def _e(text):
+def _e(text: object) -> str:
     """Escape user-visible text for safe HTML."""
     return html.escape(str(text))
 
 
-def hero(title, subtitle, meta):
+def hero(title: str, subtitle: str, meta: str) -> None:
     """Large title block used on the Home page."""
     st.markdown(f"""<div class="hero"><h1>{_e(title)}</h1>
     <div class="subtitle">{_e(subtitle)}</div><div class="meta">{_e(meta)}</div></div>""",
                 unsafe_allow_html=True)
 
 
-def context_bar(title, chips):
+def context_bar(title: str, chips: list[tuple[str, str]]) -> None:
     """Slim bar at the top of every page except Home: project title left, input details right.
 
     chips: list of (label, value), e.g. [("Input", "Fruits (photo)"), ("Size", "512 x 480 px")].
@@ -65,7 +70,7 @@ def context_bar(title, chips):
                 unsafe_allow_html=True)
 
 
-def sidebar_footer(lines):
+def sidebar_footer(lines: list[str]) -> None:
     """Small text at the bottom of the sidebar (team and course)."""
     st.sidebar.markdown('<div class="sb-foot">' + "<br>".join(_e(t) for t in lines) + "</div>",
                         unsafe_allow_html=True)
@@ -74,7 +79,7 @@ def sidebar_footer(lines):
 STAGE_COLOURS = ["#00D4FF", "#257de0", "#00b894", "#f2a600", "#f47230", "#ee7fac", "#9aa0a6"]
 
 
-def stage_bar(stages, title="Time per stage", target=None):
+def stage_bar(stages: dict[str, float], title: str = "Time per stage", target: DeltaGenerator | None = None) -> None:
     """One horizontal bar split into the pipeline stages (width = share of the time), with a legend.
 
     stages: {stage name: milliseconds}, in pipeline order.
@@ -93,29 +98,29 @@ def stage_bar(stages, title="Time per stage", target=None):
         f'<div class="v pct"></div></div></div>', unsafe_allow_html=True)
 
 
-def page_header(title, description):
+def page_header(title: str, description: str) -> None:
     """Page title with a one-line description."""
     st.markdown(f'<div class="page-head"><h2>{_e(title)}</h2><p>{_e(description)}</p></div>',
                 unsafe_allow_html=True)
 
 
-def section_header(title, description=None):
+def section_header(title: str, description: str | None = None) -> None:
     """Section title with an optional subtitle."""
     d = f"<p>{_e(description)}</p>" if description else ""
     st.markdown(f'<div class="section-head"><h3>{_e(title)}</h3>{d}</div>', unsafe_allow_html=True)
 
 
-def sidebar_label(text):
+def sidebar_label(text: str) -> None:
     """Small uppercase label in the sidebar."""
     st.sidebar.markdown(f'<div class="sb-label">{_e(text)}</div>', unsafe_allow_html=True)
 
 
-def card_container():
+def card_container() -> DeltaGenerator:
     """A Streamlit container styled as a card (for charts and widgets)."""
     return st.container(key=f"card_{next(_ids)}")
 
 
-def note(text):
+def note(text: str) -> None:
     """Muted explanatory text."""
     st.markdown(f'<div class="note">{text}</div>', unsafe_allow_html=True)
 
@@ -123,7 +128,7 @@ def note(text):
 # ---------------------------------------------------------------------------
 # Cards
 # ---------------------------------------------------------------------------
-def metric_card(label, value, unit="", sub=""):
+def metric_card(label: str, value: object, unit: str = "", sub: str = "") -> str:
     """Return the HTML for one metric card."""
     u = f'<span class="unit">{_e(unit)}</span>' if unit else ""
     s = f'<div class="sub">{_e(sub)}</div>' if sub else ""
@@ -131,7 +136,7 @@ def metric_card(label, value, unit="", sub=""):
             f'<div class="value">{_e(value)}{u}</div>{s}</div>')
 
 
-def metric_row(items, columns=None):
+def metric_row(items: list[tuple], columns: int | None = None) -> None:
     """items: list of (label, value, unit, sub). Renders them in equal columns."""
     cols = st.columns(columns or len(items))
     for col, item in zip(itertools.cycle(cols), items):
@@ -141,13 +146,14 @@ def metric_row(items, columns=None):
         col.markdown(metric_card(label, value, unit, sub), unsafe_allow_html=True)
 
 
-def to_data_uri(img, quality=90):
+def to_data_uri(img: np.ndarray, quality: int = 90) -> str:
     """Encode a BGR / grayscale image as a JPEG data URI for HTML <img>."""
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
     return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()
 
 
-def image_card(img, title, side_text="", description="", target=None):
+def image_card(img: np.ndarray, title: str, side_text: str = "", description: str = "",
+               target: DeltaGenerator | None = None) -> None:
     """Image (BGR or grayscale) inside a card with a caption line underneath."""
     if img.dtype != np.uint8:
         img = np.clip(img, 0, 255).astype(np.uint8)
@@ -159,26 +165,28 @@ def image_card(img, title, side_text="", description="", target=None):
         unsafe_allow_html=True)
 
 
-def info_card(title, body_html, target=None):
+def info_card(title: str, body_html: str, target: DeltaGenerator | None = None) -> None:
     """Card with a title and a paragraph of HTML text."""
     (target or st).markdown(f'<div class="card"><h4>{_e(title)}</h4><p>{body_html}</p></div>',
                             unsafe_allow_html=True)
 
 
-def swatch(bgr):
+def swatch(bgr: tuple[int, int, int]) -> str:
     """HTML for a small square showing a colour."""
     b, g, r = [int(c) for c in bgr]
     return f'<span class="swatch" style="background: rgb({r},{g},{b});"></span>'
 
 
-def kv_card(title, rows, target=None):
+def kv_card(title: str, rows: list[tuple[str, object]], target: DeltaGenerator | None = None) -> None:
     """rows: list of (key_html, value_text)."""
     body = "".join(f'<div class="k">{k}</div><div class="v">{_e(v)}</div>' for k, v in rows)
     (target or st).markdown(f'<div class="card"><h4>{_e(title)}</h4><div class="kv">{body}</div></div>',
                             unsafe_allow_html=True)
 
 
-def html_table(rows, columns, numeric=(), html_cols=(), title=None, target=None, scroll=False, nowrap=False):
+def html_table(rows: list[dict], columns: list[str], numeric: tuple = (), html_cols: tuple = (),
+               title: str | None = None, target: DeltaGenerator | None = None, scroll: bool = False,
+               nowrap: bool = False) -> None:
     """Render a list of dicts as a styled table inside a card.
 
     scroll=True caps the height; nowrap=True keeps every cell on one line
@@ -202,12 +210,12 @@ def html_table(rows, columns, numeric=(), html_cols=(), title=None, target=None,
                             f'</tr></thead><tbody>{body}</tbody></table></div></div>', unsafe_allow_html=True)
 
 
-def best(text):
+def best(text: object) -> str:
     """Mark a table cell as the best value of its row (bold, accent colour). Use with html_cols."""
     return f'<span class="best">{_e(text)}</span>'
 
 
-def pipeline_diagram(steps):
+def pipeline_diagram(steps: list[tuple[str, str]]) -> None:
     """steps: list of (title, description). Drawn as boxes joined by arrows."""
     parts = []
     for i, (t, d) in enumerate(steps, start=1):
@@ -218,7 +226,7 @@ def pipeline_diagram(steps):
     st.markdown(f'<div class="card"><div class="pipeline">{"".join(parts)}</div></div>', unsafe_allow_html=True)
 
 
-def live_indicator(target=None):
+def live_indicator(target: DeltaGenerator | None = None) -> None:
     """Small 'live' status label for the webcam view."""
     (target or st).markdown('<span class="live"><span class="dot"></span>LIVE</span>', unsafe_allow_html=True)
 
@@ -226,7 +234,8 @@ def live_indicator(target=None):
 # ---------------------------------------------------------------------------
 # Plotly
 # ---------------------------------------------------------------------------
-def style_fig(fig, height=320, title=None, x_title=None, y_title=None, legend=True):
+def style_fig(fig: go.Figure, height: int = 320, title: str | None = None, x_title: str | None = None,
+              y_title: str | None = None, legend: bool = True) -> go.Figure:
     """Apply the shared dark, transparent chart style."""
     fig.update_layout(
         template="plotly_dark", height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
@@ -246,7 +255,8 @@ def style_fig(fig, height=320, title=None, x_title=None, y_title=None, legend=Tr
     return fig
 
 
-def heatmap_fig(table, title=None, x_title=None, y_title=None, height=360, zmax=1.0, fmt=".2f"):
+def heatmap_fig(table: pd.DataFrame, title: str | None = None, x_title: str | None = None,
+                y_title: str | None = None, height: int = 360, zmax: float = 1.0, fmt: str = ".2f") -> go.Figure:
     """Annotated heatmap of a DataFrame (rows x columns) on a single-hue sequential scale."""
     import plotly.graph_objects as go
     z = table.values.astype(float)
@@ -266,7 +276,8 @@ def heatmap_fig(table, title=None, x_title=None, y_title=None, height=360, zmax=
     return fig
 
 
-def before_after_slider(before, after, width=860, label_before="Before", label_after="After"):
+def before_after_slider(before: np.ndarray, after: np.ndarray, width: int = 860, label_before: str = "Before",
+                        label_after: str = "After") -> None:
     """Improvement 16: before/after comparison slider that works OFFLINE.
 
     Two images are stacked; the 'before' image is clipped at the divider
@@ -330,7 +341,7 @@ def before_after_slider(before, after, width=860, label_before="Before", label_a
         components.html(doc, height=height + 6)
 
 
-def show_fig(fig, target=None):
+def show_fig(fig: go.Figure, target: DeltaGenerator | None = None) -> None:
     """Show a chart; its title (from style_fig) is drawn as an HTML heading above the figure."""
     meta = fig.layout.meta or {}
     title = meta.get("card_title") if isinstance(meta, dict) else None
@@ -342,7 +353,8 @@ def show_fig(fig, target=None):
 # ---------------------------------------------------------------------------
 # Drawing on images
 # ---------------------------------------------------------------------------
-def _rounded_rect(img, p1, p2, colour, thickness, r):
+def _rounded_rect(img: np.ndarray, p1: tuple[int, int], p2: tuple[int, int], colour: tuple,
+                  thickness: int, r: int) -> None:
     """Rectangle with rounded corners; thickness < 0 fills it."""
     x1, y1 = p1
     x2, y2 = p2
@@ -363,7 +375,7 @@ def _rounded_rect(img, p1, p2, colour, thickness, r):
     cv2.ellipse(img, (x2 - r, y2 - r), (r, r), 0, 0, 90, colour, thickness, cv2.LINE_AA)
 
 
-def _label_bg(bgr):
+def _label_bg(bgr: tuple[int, int, int]) -> tuple[int, int, int]:
     """Label background: the box colour, darkened if it is too light for white text."""
     b, g, r = bgr
     lum = 0.299 * r + 0.587 * g + 0.114 * b
@@ -373,12 +385,12 @@ def _label_bg(bgr):
     return bgr
 
 
-def _overlaps(r, others):
+def _overlaps(r: tuple, others: list[tuple]) -> bool:
     """True if rectangle r = (x1, y1, x2, y2) overlaps any rectangle in others."""
     return any(r[0] < o[2] and o[0] < r[2] and r[1] < o[3] and o[1] < r[3] for o in others)
 
 
-def draw_boxes(img, items, centroids=True):
+def draw_boxes(img: np.ndarray, items: list[dict], centroids: bool = True) -> np.ndarray:
     """Draw clean detection boxes.
 
     items: list of dicts with box=(x1, y1, x2, y2), colour (name), label, conf (0-1 or None),
@@ -420,7 +432,7 @@ def draw_boxes(img, items, centroids=True):
     return out
 
 
-def draw_fps(frame, fps):
+def draw_fps(frame: np.ndarray, fps: float) -> np.ndarray:
     """FPS read-out in the top-left corner of a video frame."""
     text = f"FPS {fps:5.1f}"
     scale = max(0.5, frame.shape[1] / 1100)
@@ -432,13 +444,13 @@ def draw_fps(frame, fps):
     return frame
 
 
-def classical_items(dets):
+def classical_items(dets: list[dict]) -> list[dict]:
     """Convert classical detections (bbox = x, y, w, h) to draw_boxes items."""
     return [{"box": (d["bbox"][0], d["bbox"][1], d["bbox"][0] + d["bbox"][2], d["bbox"][1] + d["bbox"][3]),
              "colour": d["colour"], "label": d["label"], "conf": None, "centroid": d["centroid"]} for d in dets]
 
 
-def yolo_items(dets):
+def yolo_items(dets: list[dict]) -> list[dict]:
     """Convert YOLO detections (bbox = x1, y1, x2, y2) to draw_boxes items."""
     return [{"box": d["bbox"], "colour": d.get("colour"), "label": d["label"], "conf": d["conf"],
              "centroid": None} for d in dets]

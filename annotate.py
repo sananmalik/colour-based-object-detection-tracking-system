@@ -31,15 +31,19 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import logging
 import shutil
 import sys
 from pathlib import Path
 
 import cv2
 
-from utils import SAMPLE_DIR
+from config import SAMPLE_DIR
+from utils import setup_logging
 
 LABEL_DIR = SAMPLE_DIR / "labels"
+
+log = logging.getLogger(__name__)
 COLOURS = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "brown", "white", "gray", "black"]
 
 
@@ -52,7 +56,7 @@ def annotate(image_path: str | Path, max_window: int = 900) -> Path | None:
     """Open the photo, let the user draw boxes, ask for colours, save JSON."""
     img = cv2.imread(str(image_path))
     if img is None:
-        print(f"Could not read {image_path}")
+        log.error(f"Could not read {image_path}")
         return None
     scale = min(1.0, max_window / max(img.shape[:2]))
     view = cv2.resize(img, None, fx=scale, fy=scale) if scale < 1 else img
@@ -68,12 +72,12 @@ def annotate(image_path: str | Path, max_window: int = 900) -> Path | None:
         objects.append({"name": name, "colour": colour,
                         "bbox": [int(round(v / scale)) for v in (x, y, w, h)]})
     if not objects:
-        print("No boxes drawn - nothing saved.")
+        log.warning("No boxes drawn - nothing saved.")
         return None
     LABEL_DIR.mkdir(parents=True, exist_ok=True)
     out = label_path(image_path)
     out.write_text(json.dumps({"image": Path(image_path).name, "objects": objects}, indent=2))
-    print(f"Saved {len(objects)} objects to {out}")
+    log.info(f"Saved {len(objects)} objects to {out}")
     return out
 
 
@@ -82,21 +86,23 @@ if __name__ == "__main__":
     ap.add_argument("images", nargs="+", help="photo(s) to label; patterns like my_photos/*.jpg are allowed")
     ap.add_argument("--redo", action="store_true", help="label photos again even if they already have labels")
     args = ap.parse_args()
+    setup_logging()
     paths = []
     for pattern in args.images:  # the Windows shell does not expand *.jpg, so we do it here
         paths += sorted(glob.glob(pattern)) or [pattern]
     missing = [p for p in paths if not Path(p).exists()]
     if missing:
-        sys.exit(f"These files do not exist: {', '.join(missing)}")
+        log.error("These files do not exist: %s", ", ".join(missing))
+        sys.exit(1)
     for p in paths:
         p = Path(p)
         if p.resolve().parent != SAMPLE_DIR.resolve():  # the evaluation reads photos from sample_images/
             target = SAMPLE_DIR / p.name
             if not target.exists():
                 shutil.copy(p, target)
-                print(f"Copied {p.name} to sample_images/")
+                log.info(f"Copied {p.name} to sample_images/")
             p = target
         if label_path(p).exists() and not args.redo:
-            print(f"{p.name}: already labelled, skipped (use --redo to label it again)")
+            log.info(f"{p.name}: already labelled, skipped (use --redo to label it again)")
             continue
         annotate(p)

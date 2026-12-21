@@ -14,15 +14,28 @@ returns BGR (OpenCV convention) unless its name says otherwise; convert with
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
+from typing import Callable
 
 import cv2
 import numpy as np
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-SAMPLE_DIR = PROJECT_ROOT / "sample_images"
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
+from config import (CAMERA_INDEX, CAMERA_TIMEOUT_S, LOG_FORMAT, LOG_LEVEL, MIN_IMAGE_SIDE,  # noqa: F401
+                    OUTPUT_DIR, PROJECT_ROOT, SAMPLE_DIR)
+
+log = logging.getLogger(__name__)
+
+
+def setup_logging(level: int = LOG_LEVEL) -> None:
+    """Send log messages to the console with time, level and module name.
+
+    Call once at the start of a script. Modules only do
+    `log = logging.getLogger(__name__)` and `log.info(...)`; this function
+    decides where the messages go and how they look.
+    """
+    logging.basicConfig(level=level, format=LOG_FORMAT, datefmt="%H:%M:%S")
 
 
 # ---------------------------------------------------------------------------
@@ -38,10 +51,15 @@ def load_image(path: str | Path, max_side: int | None = 800) -> np.ndarray:
 
 def load_image_from_bytes(data: bytes, max_side: int | None = 800) -> np.ndarray:
     """Decode an uploaded file (bytes, e.g. from Streamlit's file_uploader)."""
+    if not data:
+        raise ValueError("The file is empty.")
     arr = np.frombuffer(data, dtype=np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
-        raise ValueError("Uploaded file is not a valid image.")
+        raise ValueError("The file is not a valid image.")
+    if min(img.shape[:2]) < MIN_IMAGE_SIDE:
+        raise ValueError(f"The image is too small ({img.shape[1]} x {img.shape[0]} px); "
+                         f"each side must be at least {MIN_IMAGE_SIDE} px.")
     return resize_keep_aspect(img, max_side)
 
 
@@ -85,10 +103,11 @@ def ensure_uint8(img: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Webcam
 # ---------------------------------------------------------------------------
-def grab_webcam_frame(camera_index: int = 0) -> np.ndarray | None:
+def grab_webcam_frame(camera_index: int = CAMERA_INDEX) -> np.ndarray | None:
     """Capture a single frame from the webcam (returns None if no camera)."""
     cap = cv2.VideoCapture(camera_index)
     if not cap.isOpened():
+        log.warning("No camera found at index %d", camera_index)
         return None
     # Throw away a few frames so the camera's auto-exposure can settle.
     frame = None
@@ -122,6 +141,7 @@ class ThreadedCapture:
             self._thread.start()
 
     def _loop(self) -> None:
+        """Background thread: keep reading and store only the newest frame."""
         while self._running:
             ok, frame = self.cap.read()
             if not ok:
@@ -159,10 +179,32 @@ class ThreadedCapture:
         self.cap.release()
 
 
+def read_frame(cap: cv2.VideoCapture | ThreadedCapture,
+               timeout: float = CAMERA_TIMEOUT_S) -> tuple[bool, np.ndarray | None]:
+    """Next frame from a video file or a camera; (False, None) when there is none.
+
+    A ThreadedCapture returns (False, None) while the camera has no NEW frame
+    yet, so here we wait for one. If the camera sends nothing for `timeout`
+    seconds (for example another program is using it) we stop waiting instead
+    of hanging for ever.
+    """
+    if not isinstance(cap, ThreadedCapture):
+        return cap.read()
+    end = time.perf_counter() + timeout
+    while time.perf_counter() < end:
+        ok, frame = cap.read()
+        if ok:
+            return True, frame
+        if not cap.running:  # the camera stopped
+            break
+        time.sleep(0.003)
+    return False, None
+
+
 # ---------------------------------------------------------------------------
 # Timing helpers (used for "from scratch vs OpenCV" and FPS comparisons)
 # ---------------------------------------------------------------------------
-def time_function(func, *args, repeats: int = 5, **kwargs) -> tuple:
+def time_function(func: Callable, *args, repeats: int = 5, **kwargs) -> tuple:
     """Run func several times; return (last_result, average_time_in_ms)."""
     result = func(*args, **kwargs)  # warm-up run (not timed)
     start = time.perf_counter()

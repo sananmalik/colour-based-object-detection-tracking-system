@@ -5,10 +5,14 @@ Shared pieces of the Streamlit app: project details, cached model loading,
 the results panel, CSV export and the video / webcam loops used by several pages.
 """
 
+from __future__ import annotations
+
 import copy
+import logging
 import tempfile
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, Callable
 
 import cv2
 import numpy as np
@@ -19,29 +23,22 @@ import streamlit as st
 import classical_detection as cd
 import colour_processing as cp
 import ui_components as ui
+from config import (CAMERA_INDEX, CAMERA_TIMEOUT_S, CLASS_NAME, COURSE, DEFAULT_MODEL, INSTRUCTOR,  # noqa: F401
+                    PROJECT_TITLE, SUBTITLE, TEAM)
 from counting import LineCounter, direction_names, line_points
-from utils import DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_rgb, image_to_png_bytes, resize_keep_aspect
+from utils import (DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_rgb, image_to_png_bytes, read_frame,
+                   resize_keep_aspect)
+
+if TYPE_CHECKING:  # only for the type hints; the module itself is imported when needed
+    from yolo_detection import YOLODetector
+
+log = logging.getLogger(__name__)
+
+# A frame-processing function: frame -> (annotated frame, detections)
+Process = Callable[[np.ndarray], tuple[np.ndarray, list[dict]]]
 
 
-# Project details (edit here)
-
-PROJECT_TITLE = "Colour-Based Object Detection and Tracking System"
-
-
-SUBTITLE = "A comparison of classical digital image processing and deep learning for colour object detection"
-
-
-TEAM = [("Naveed Ahmed", "Team member"), ("Muhammad Zeeshan", "Team member"), ("Sanan Malik", "Team member")]
-
-
-CLASS_NAME = "CS 5A"
-
-
-COURSE = "Digital Image Processing"
-
-
-INSTRUCTOR = "Sir Sehryar Ahmad Khan"
-
+# Project details (title, team, instructor) are in config.py; imported above so the pages can use them.
 
 PAGES = ["Home", "Colour Spaces", "Enhancement", "Colour Detection", "YOLO Detection", "Comparison", "About"]
 
@@ -80,20 +77,22 @@ ALGORITHMS = [
 
 
 @st.cache_resource(show_spinner="Exporting the model to ONNX (once)")
-def _onnx_file(model_path, imgsz):
+def _onnx_file(model_path: str, imgsz: int) -> str:
+    """Path of the ONNX export of a model (exported once, then cached)."""
     from yolo_detection import export_onnx
     return str(export_onnx(model_path, imgsz))
 
 
 @st.cache_resource(show_spinner="Loading the YOLOv8n model")
-def _load_yolo(model_path, imgsz):
+def _load_yolo(model_path: str, imgsz: int) -> YOLODetector:
+    """Load a YOLO model once per (model, size); Streamlit keeps it in memory."""
     from yolo_detection import YOLODetector
     return YOLODetector(model_path, imgsz=imgsz)
 
 
-def get_yolo(imgsz, conf, model_path=None, naming="hsv", use_onnx=False):
+def get_yolo(imgsz: int, conf: float, model_path: str | None = None, naming: str = "hsv",
+             use_onnx: bool = False) -> YOLODetector:
     """Cached detector; ONNX models are exported once per model and size (improvement 9)."""
-    from yolo_detection import DEFAULT_MODEL
     model_path = model_path or DEFAULT_MODEL
     if use_onnx:
         model_path = _onnx_file(model_path, imgsz)
@@ -103,7 +102,8 @@ def get_yolo(imgsz, conf, model_path=None, naming="hsv", use_onnx=False):
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def yolo_detect_cached(img, imgsz, conf, model_path=None, naming="hsv", use_onnx=False, k=3):
+def yolo_detect_cached(img: np.ndarray, imgsz: int, conf: float, model_path: str | None = None, naming: str = "hsv",
+                       use_onnx: bool = False, k: int = 3) -> tuple[list[dict], float, dict[str, float]]:
     """YOLO + K-Means on one image, cached by the image and the settings.
 
     Changing an unrelated widget (a filter, a page element) re-runs the script,
@@ -118,7 +118,7 @@ def yolo_detect_cached(img, imgsz, conf, model_path=None, naming="hsv", use_onnx
     return dets, (time.perf_counter() - t0) * 1000, stages
 
 
-def yolo_available():
+def yolo_available() -> bool:
     """Return True if the ultralytics package can be imported."""
     try:
         import ultralytics  # noqa: F401
@@ -127,13 +127,13 @@ def yolo_available():
         return False
 
 
-def download_png(img, filename, key):
+def download_png(img: np.ndarray, filename: str, key: str) -> None:
     """Show a download button for an image as PNG."""
     st.download_button("Download result (PNG)", image_to_png_bytes(img), file_name=filename,
                        mime="image/png", key=key)
 
 
-def hue_strip(h_min, h_max, width=360, height=18):
+def hue_strip(h_min: int, h_max: int, width: int = 360, height: int = 18) -> np.ndarray:
     """Hue bar with the selected range highlighted (helps when choosing H sliders)."""
     h = np.tile(np.linspace(0, 179, width).astype(np.uint8), (height, 1))
     strip = cv2.cvtColor(np.dstack([h, np.full_like(h, 255), np.full_like(h, 255)]), cv2.COLOR_HSV2BGR)
@@ -142,7 +142,7 @@ def hue_strip(h_min, h_max, width=360, height=18):
     return strip
 
 
-def histogram_fig(img, space, title):
+def histogram_fig(img: np.ndarray, space: str, title: str) -> go.Figure:
     """Interactive per-channel histogram for one colour space."""
     data = cp.convert_colour_spaces(img)[space]
     names = list(data["channels"])
@@ -162,9 +162,10 @@ def histogram_fig(img, space, title):
     return fig
 
 
-def v_histogram_fig(before, after, title):
+def v_histogram_fig(before: np.ndarray, after: np.ndarray, title: str) -> go.Figure:
     """Brightness (V of HSV, or gray level) histogram before vs after an operation."""
-    def v(img):
+    def v(img: np.ndarray) -> np.ndarray:
+        """Brightness (V channel of HSV)."""
         return img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2]
     fig = go.Figure()
     for img, name, colour in [(before, "Before", ui.SERIES[0]), (after, "After", ui.SERIES[1])]:
@@ -176,7 +177,7 @@ def v_histogram_fig(before, after, title):
     return fig
 
 
-def brightness_stats(img):
+def brightness_stats(img: np.ndarray) -> tuple:
     """Mean and standard deviation of brightness (the V channel for colour images)."""
     v = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2]
     return float(v.mean()), float(v.std())
@@ -185,7 +186,7 @@ def brightness_stats(img):
 BOX_COL = "Box x1,y1,x2,y2"
 
 
-def detection_rows(dets, kind):
+def detection_rows(dets: list[dict], kind: str) -> list[dict]:
     """Rows for the detection table."""
     rows = []
     for i, d in enumerate(dets, start=1):
@@ -206,7 +207,7 @@ def detection_rows(dets, kind):
     return rows
 
 
-def results_panel(dets, ms, kind, stages=None):
+def results_panel(dets: list[dict], ms: float, kind: str, stages: dict[str, float] | None = None) -> None:
     """Right-hand results panel: metric cards, time per stage, per-colour counts and the detection table."""
     counts = cd.count_by_colour(dets)
     ui.metric_row([("Objects", len(dets), "", "after filtering"),
@@ -227,7 +228,7 @@ def results_panel(dets, ms, kind, stages=None):
                            "text/csv", key=f"csv_{kind}")
 
 
-def detection_records(dets, kind, frame_no=None):
+def detection_records(dets: list[dict], kind: str, frame_no: int | None = None) -> list[dict]:
     """One plain dict per detection: label, colour, confidence, box (x1, y1, x2, y2), centroid, area."""
     rows = []
     for i, d in enumerate(dets, start=1):
@@ -247,12 +248,12 @@ def detection_records(dets, kind, frame_no=None):
     return rows
 
 
-def detections_csv(dets, kind):
+def detections_csv(dets: list[dict], kind: str) -> bytes:
     """CSV bytes of the detections of one image (download button)."""
     return pd.DataFrame(detection_records(dets, kind)).to_csv(index=False).encode()
 
 
-def line_settings(prefix):
+def line_settings(prefix: str) -> tuple[str, float] | None:
     """Sidebar-free controls for the counting line. Returns (orientation, position) or None."""
     on = st.checkbox("Count objects crossing a line", key=f"{prefix}_line_on",
                      help="Needs tracking: every object keeps its ID, so a change of side can be detected.")
@@ -264,7 +265,8 @@ def line_settings(prefix):
     return orientation, position
 
 
-def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
+def run_video_loop(process: Process, path: str, prefix: str, max_frames: int, max_side: int,
+                   line: tuple[str, float] | None = None) -> None:
     """Play a video through process(frame) -> (annotated frame, detections).
 
     Shows a live preview, then offers the processed video (MP4) and a per-frame
@@ -273,12 +275,14 @@ def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
     kind = "classical" if prefix == "classical" else "yolo"
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
-        st.error("The video could not be opened.")
+        log.warning("Video could not be opened: %s", path)
+        st.error("The video could not be opened. Please upload an MP4, AVI, MOV or MKV file.")
         return
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or max_frames
     holder, info, bar = st.empty(), st.empty(), st.progress(0.0)
     fpsc, writer, counter, n, rows = FPSCounter(), None, None, 0, []
     names = direction_names(line[0]) if line else None
+    failed = False
     out_path = Path(tempfile.gettempdir()) / f"{prefix}_result_{int(time.time())}.mp4"
     try:
         while n < max_frames:
@@ -286,7 +290,13 @@ def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
             if not ok:
                 break
             frame = resize_keep_aspect(frame, max_side)
-            out, dets = process(frame)
+            try:
+                out, dets = process(frame)
+            except Exception as e:  # show the problem instead of a stack trace, keep what was processed
+                log.exception("Processing failed at frame %d", n)
+                st.error(f"Processing stopped at frame {n}: {e}")
+                failed = True
+                break
             rows += detection_records(dets, kind, frame_no=n)
             if line:
                 if counter is None:
@@ -308,9 +318,13 @@ def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
         if writer is not None:
             writer.release()
     if writer is None:
-        st.warning("The video has no readable frames.")
+        if not failed:
+            st.warning("The video has no readable frames.")
         return
     st.toast(f"Video processed: {n} frames.")
+    log.info("Video processed: %d frames, %d detections", n, len(rows))
+    if not rows:
+        ui.note("No objects were detected in this video. Check the colour or model settings, or try another video.")
     if counter is not None:
         ui.metric_row([(names[0].capitalize(), counter.totals["forward"]),
                        (names[1].capitalize(), counter.totals["backward"])], 2)
@@ -339,30 +353,39 @@ def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
                            file_name=f"{prefix}_crossings.csv", mime="text/csv", key=f"{prefix}_dlcross")
 
 
-def run_live_webcam(process, prefix, max_side, line=None):
+def run_live_webcam(process: Process, prefix: str, max_side: int, line: tuple[str, float] | None = None) -> None:
     """Live webcam loop on the computer running Streamlit, with FPS overlay and LIVE status."""
     run = st.toggle("Start live webcam", key=f"{prefix}_live")
     if not run:
         st.caption("Reads camera 0 on the computer running this app. Switch off to stop.")
         return
-    cap = ThreadedCapture(0)  # improvement 11: frames are read in a background thread
+    cap = ThreadedCapture(CAMERA_INDEX)  # improvement 11: frames are read in a background thread
     if not cap.isOpened():
         cap.release()
-        st.error("No camera was found on the computer running this app.")
+        log.warning("No camera found at index %d", CAMERA_INDEX)
+        st.error("No camera was found on the computer running this app. Connect a webcam, or use a sample "
+                 "image, an uploaded image or a video instead.")
         return
     ui.live_indicator()
     holder, fpsc, counter, n = st.empty(), FPSCounter(), None, 0
     try:
         while True:
-            ok, frame = cap.read()
+            ok, frame = read_frame(cap)  # waits for the next frame, at most CAMERA_TIMEOUT_S seconds
             if not ok:
-                if cap.running:  # no new frame yet
-                    time.sleep(0.003)
-                    continue
-                st.warning("The camera stopped sending frames.")
+                if n == 0:
+                    log.warning("Camera opened but sent no frames")
+                    st.error(f"The camera sent no picture within {CAMERA_TIMEOUT_S:.0f} seconds. Close other "
+                             "programs that use the camera and try again.")
+                else:
+                    st.warning("The camera stopped sending frames.")
                 break
             frame = resize_keep_aspect(frame, max_side)
-            out, dets = process(frame)
+            try:
+                out, dets = process(frame)
+            except Exception as e:
+                log.exception("Processing failed on a webcam frame")
+                st.error(f"Processing stopped: {e}")
+                break
             if line:
                 if counter is None:
                     counter = LineCounter(*line_points(frame.shape, *line))

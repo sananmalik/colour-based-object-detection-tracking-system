@@ -28,16 +28,19 @@ Command line:
 from __future__ import annotations
 
 import argparse
+import logging
 import time
 from pathlib import Path
+from typing import Callable
 
 import cv2
 import numpy as np
 
-from utils import DRAW_COLOURS, PROJECT_ROOT, FPSCounter, ThreadedCapture, bgr_to_colour_name, load_image
+from config import CUSTOM_MODEL, DEFAULT_MODEL, KMEANS_K, MODEL_DIR, OUTPUT_DIR, YOLO_CONF, YOLO_IMGSZ
+from utils import (DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_colour_name, load_image, read_frame,
+                   setup_logging)
 
-DEFAULT_MODEL = str(PROJECT_ROOT / "yolov8n.pt")  # absolute, so it works from any folder
-CUSTOM_MODEL = PROJECT_ROOT / "models" / "yolov8n_shapes.pt"   # from train_custom_yolo.py
+log = logging.getLogger(__name__)
 MODELS = {"YOLOv8n (COCO, 80 classes)": DEFAULT_MODEL, "YOLOv8n fine-tuned on shapes": str(CUSTOM_MODEL)}
 
 
@@ -49,36 +52,61 @@ def available_models() -> dict[str, str]:
 # ===========================================================================
 # K-Means (implemented from scratch with NumPy) + dominant colour
 # ===========================================================================
-def kmeans_numpy(pixels: np.ndarray, k: int = 3, max_iter: int = 20, tol: float = 0.5,
-                 seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _kmeans_pp_init(pixels: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
+    """k-means++ starting centres (explained in kmeans_numpy)."""
+    centres = [pixels[rng.integers(len(pixels))]]
+    for _ in range(1, k):
+        d2 = np.min(((pixels[:, None, :] - np.array(centres)[None, :, :]) ** 2).sum(axis=2), axis=1)
+        p = d2 / d2.sum() if d2.sum() > 0 else None  # all pixels identical: any pixel will do
+        centres.append(pixels[rng.choice(len(pixels), p=p)])
+    return np.array(centres, dtype=np.float32)
+
+
+def kmeans_numpy(pixels: np.ndarray, k: int = KMEANS_K, max_iter: int = 20, tol: float = 0.5,
+                 seed: int = 0, attempts: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """K-Means clustering written with NumPy only.
 
-    pixels : (N, 3) float array (one row per pixel)
-    Steps  : 1) pick k random pixels as initial centres
-             2) assign every pixel to its nearest centre (Euclidean distance)
-             3) move each centre to the mean of its pixels
-             4) repeat 2-3 until centres move less than `tol`
+    pixels   : (N, 3) float array (one row per pixel)
+    Steps    : 1) pick k starting centres with k-means++ (spread out, see below)
+               2) assign every pixel to its nearest centre (Euclidean distance)
+               3) move each centre to the mean of its pixels
+               4) repeat 2-3 until centres move less than `tol`
+    attempts : K-Means can get stuck with a bad random start (two real clusters
+               merged, one split in half). So we run it `attempts` times from
+               different starts and keep the result with the smallest total
+               squared distance ("inertia"). cv2.kmeans does the same.
+    k-means++ : the first centre is a random pixel; every next centre is a
+               random pixel chosen with probability proportional to its squared
+               distance from the nearest centre so far, so the starting centres
+               are spread over different colours instead of falling in one cluster.
     Returns (centres (k, 3), labels (N,), counts (k,))
     """
     rng = np.random.default_rng(seed)
     k = min(k, len(pixels))
-    centres = pixels[rng.choice(len(pixels), k, replace=False)].astype(np.float32)
-    labels = np.zeros(len(pixels), dtype=np.int64)
-    for _ in range(max_iter):
-        # distance of every pixel to every centre: shape (N, k)
+    best = None
+    for _ in range(attempts):
+        centres = _kmeans_pp_init(pixels, k, rng)
+        for _ in range(max_iter):
+            # distance of every pixel to every centre: shape (N, k)
+            dist = np.linalg.norm(pixels[:, None, :] - centres[None, :, :], axis=2)
+            labels = dist.argmin(axis=1)
+            new = np.array([pixels[labels == i].mean(axis=0) if np.any(labels == i) else centres[i]
+                            for i in range(k)], dtype=np.float32)
+            shift = np.abs(new - centres).max()
+            centres = new
+            if shift < tol:
+                break
         dist = np.linalg.norm(pixels[:, None, :] - centres[None, :, :], axis=2)
         labels = dist.argmin(axis=1)
-        new = np.array([pixels[labels == i].mean(axis=0) if np.any(labels == i) else centres[i]
-                        for i in range(k)], dtype=np.float32)
-        shift = np.abs(new - centres).max()
-        centres = new
-        if shift < tol:
-            break
+        inertia = float((dist.min(axis=1) ** 2).sum())
+        if best is None or inertia < best[0]:
+            best = (inertia, centres, labels)
+    _, centres, labels = best
     counts = np.bincount(labels, minlength=k)
     return centres, labels, counts
 
 
-def kmeans_opencv(pixels: np.ndarray, k: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def kmeans_opencv(pixels: np.ndarray, k: int = KMEANS_K) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Same clustering with OpenCV's optimised cv2.kmeans (for comparison)."""
     k = min(k, len(pixels))
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5)
@@ -87,7 +115,7 @@ def kmeans_opencv(pixels: np.ndarray, k: int = 3) -> tuple[np.ndarray, np.ndarra
     return centres, labels, np.bincount(labels, minlength=k)
 
 
-def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = 3, inner: float = 0.6, sample_size: int = 40,
+def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = KMEANS_K, inner: float = 0.6, sample_size: int = 40,
                     prefer_chromatic: bool = True, method: str = "numpy", naming: str = "hsv") -> dict:
     """Dominant colour of the region inside bbox (K-Means on the CIELAB pixels).
 
@@ -142,7 +170,7 @@ class YOLODetector:
     naming     : "hsv" or "lab" colour naming
     """
 
-    def __init__(self, model_path: str = DEFAULT_MODEL, conf: float = 0.35, imgsz: int = 640,
+    def __init__(self, model_path: str = DEFAULT_MODEL, conf: float = YOLO_CONF, imgsz: int = YOLO_IMGSZ,
                  naming: str = "hsv"):
         from ultralytics import YOLO  # imported here so other modules work without it
         self.model_path = str(model_path)
@@ -152,8 +180,9 @@ class YOLODetector:
         self.naming = naming
         self.class_names = self.model.names  # {0: 'person', 1: 'bicycle', ...}
 
-    def _to_dets(self, res, img_bgr: np.ndarray, with_colour: bool, k: int,
+    def _to_dets(self, res: object, img_bgr: np.ndarray, with_colour: bool, k: int,
                  timings: dict | None = None) -> list[dict]:
+        """Turn an Ultralytics result into our detection dicts (adds the K-Means colour)."""
         t0 = time.perf_counter()
         dets = []
         ids = res.boxes.id.int().tolist() if res.boxes.id is not None else [None] * len(res.boxes)
@@ -179,7 +208,7 @@ class YOLODetector:
                             "K-Means colour": (time.perf_counter() - t0) * 1000})
         return dets
 
-    def detect(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
+    def detect(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = KMEANS_K,
                classes: list[int] | None = None, timings: dict | None = None) -> list[dict]:
         """Run YOLO on one BGR image.
 
@@ -191,7 +220,7 @@ class YOLODetector:
                                  classes=classes, verbose=False)[0]
         return self._to_dets(res, img_bgr, with_colour, k, timings)
 
-    def track(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
+    def track(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = KMEANS_K,
               classes: list[int] | None = None, tracker: str = "bytetrack.yaml") -> list[dict]:
         """Improvement 7: detection + ByteTrack (Ultralytics' built-in tracker).
 
@@ -221,13 +250,13 @@ class YOLODetector:
 # which usually makes YOLOv8n noticeably faster on a laptop CPU. The input
 # size is fixed at export time, so one file is exported per image size.
 # ===========================================================================
-def onnx_path(model_path: str = DEFAULT_MODEL, imgsz: int = 640) -> Path:
+def onnx_path(model_path: str = DEFAULT_MODEL, imgsz: int = YOLO_IMGSZ) -> Path:
     """Where the exported ONNX file for this model and size is stored."""
     stem = Path(model_path).stem
-    return PROJECT_ROOT / "models" / f"{stem}_{imgsz}.onnx"
+    return MODEL_DIR / f"{stem}_{imgsz}.onnx"
 
 
-def export_onnx(model_path: str = DEFAULT_MODEL, imgsz: int = 640) -> Path:
+def export_onnx(model_path: str = DEFAULT_MODEL, imgsz: int = YOLO_IMGSZ) -> Path:
     """Export (once) and return the .onnx path. Needs the onnx + onnxruntime packages."""
     target = onnx_path(model_path, imgsz)
     if target.exists():
@@ -252,7 +281,8 @@ def export_onnx(model_path: str = DEFAULT_MODEL, imgsz: int = 640) -> Path:
 class FrameSkipper:
     """Wrap any detect(frame) -> detections function; run it every `every` frames."""
 
-    def __init__(self, detect_fn, every: int = 2, box_format: str = "xyxy", max_distance: float = 80):
+    def __init__(self, detect_fn: Callable[[np.ndarray], list[dict]], every: int = 2, box_format: str = "xyxy",
+                 max_distance: float = 80):
         from tracking import KalmanTracker
         self.detect_fn = detect_fn
         self.every = max(1, int(every))
@@ -260,6 +290,7 @@ class FrameSkipper:
         self.frame_index = 0
 
     def __call__(self, frame: np.ndarray) -> list[dict]:
+        """Detections for this frame: real ones every N-th frame, Kalman predictions in between."""
         run_detector = self.frame_index % self.every == 0
         self.frame_index += 1
         if run_detector:
@@ -313,7 +344,7 @@ def draw_yolo(img_bgr: np.ndarray, dets: list[dict], fps: float | None = None,
     return out
 
 
-def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf: float = 0.35,
+def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf: float = YOLO_CONF,
               imgsz: int = 416, model_path: str = DEFAULT_MODEL, use_onnx: bool = False,
               every: int = 1, bytetrack: bool = False, naming: str = "hsv") -> None:
     """Live YOLO + colour on webcam/video. A smaller imgsz (416) is used for speed on CPU.
@@ -328,17 +359,19 @@ def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf
     is_camera = isinstance(source, int)
     cap = ThreadedCapture(source) if is_camera else cv2.VideoCapture(source)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open video source: {source}")
+        cap.release()
+        log.error("Could not open video source: %s", source)
+        raise SystemExit(1)
     detect = det.track if bytetrack else det.detect
     step = FrameSkipper(detect, every) if every > 1 else detect
-    fps = FPSCounter()
+    fps, n = FPSCounter(), 0
     while True:
-        ok, frame = cap.read()
+        ok, frame = read_frame(cap)  # waits for a camera frame, gives up after a few seconds
         if not ok:
-            if is_camera and cap.running:  # no new camera frame yet
-                time.sleep(0.005)
-                continue
+            if n == 0:
+                log.error("No frames received from %s.", source)
             break
+        n += 1
         dets = filter_detections(step(frame), colours=only_colours)
         cv2.imshow("YOLOv8 + colour (q = quit)", draw_yolo(frame, dets, fps=fps.tick()))
         if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
@@ -352,26 +385,33 @@ if __name__ == "__main__":
     ap.add_argument("--image", help="input image")
     ap.add_argument("--video", help="video path, or 0 for webcam")
     ap.add_argument("--only", nargs="*", help="show only these colours, e.g. --only red blue")
-    ap.add_argument("--conf", type=float, default=0.35)
+    ap.add_argument("--conf", type=float, default=YOLO_CONF)
     ap.add_argument("--model", default=DEFAULT_MODEL, help="weights, e.g. models/yolov8n_shapes.pt")
     ap.add_argument("--onnx", action="store_true", help="export to ONNX and run with ONNX Runtime")
     ap.add_argument("--every", type=int, default=1, help="run YOLO on every N-th video frame")
     ap.add_argument("--bytetrack", action="store_true", help="track objects with ByteTrack")
     ap.add_argument("--naming", choices=["hsv", "lab"], default="hsv", help="colour naming method")
-    ap.add_argument("--out", default=str(PROJECT_ROOT / "outputs" / "yolo_result.jpg"))
+    ap.add_argument("--out", default=str(OUTPUT_DIR / "yolo_result.jpg"))
     args = ap.parse_args()
+    setup_logging()
     if args.video is not None:
         run_video(int(args.video) if args.video.isdigit() else args.video, args.only, args.conf,
                   model_path=args.model, use_onnx=args.onnx, every=args.every, bytetrack=args.bytetrack,
                   naming=args.naming)
     elif args.image:
-        img = load_image(args.image, max_side=1280)
-        detector = YOLODetector(export_onnx(args.model, 640) if args.onnx else args.model, conf=args.conf,
+        try:
+            img = load_image(args.image, max_side=1280)
+        except FileNotFoundError as e:
+            log.error("%s", e)
+            raise SystemExit(1)
+        detector = YOLODetector(export_onnx(args.model, YOLO_IMGSZ) if args.onnx else args.model, conf=args.conf,
                                 naming=args.naming)
         dets = filter_detections(detector.detect(img), colours=args.only)
+        if not dets:
+            log.warning("No objects found. Try a lower --conf or remove --only.")
         for d in dets:
-            print(f"{d['label']:<25} conf={d['conf']:.2f}  colour share={d['colour_share']:.0%}")
+            log.info("%-25s conf=%.2f  colour share=%.0f%%", d["label"], d["conf"], d["colour_share"] * 100)
         cv2.imwrite(args.out, draw_yolo(img, dets))
-        print(f"Saved {args.out}")
+        log.info("Saved %s", args.out)
     else:
         ap.print_help()
