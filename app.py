@@ -37,7 +37,7 @@ SUBTITLE = "A comparison of classical digital image processing and deep learning
 TEAM = [("Naveed Ahmed", "Team member"), ("Muhammad Zeeshan", "Team member"), ("Sanan Malik", "Team member")]
 CLASS_NAME = "CS 5A"
 COURSE = "Digital Image Processing"
-INSTRUCTOR = "[Instructor's name]"
+INSTRUCTOR = "Sir Sehryar Ahmad Khan"
 
 PAGES = ["Home", "Colour Spaces", "Enhancement", "Colour Detection", "YOLO Detection", "Comparison", "About"]
 METHOD_COLOURS = {"RGB threshold": ui.SERIES[0], "HSV threshold": ui.SERIES[1],

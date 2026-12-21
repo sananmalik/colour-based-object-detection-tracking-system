@@ -6,7 +6,7 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 
 ### Slide 1: Title
 - **Smart Colour-Based Object Detection & Tracking System**, using Classical DIP and Deep Learning
-- Team names · CS 5A · Digital Image Processing · Instructor's name · date
+- Team names · CS 5A · Digital Image Processing · Instructor: Sir Sehryar Ahmad Khan · date
 - **Visual:** a hero image, either `outputs/part2/12_yolo_colour.png` (the "Blue Bus" panel) or `docs/screenshots/gui_colour_detection.png`
 - *Say:* "We built a system that detects, names, counts and tracks objects by colour in two ways, and compared them scientifically."
 
