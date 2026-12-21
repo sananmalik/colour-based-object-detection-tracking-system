@@ -19,40 +19,40 @@ A Part 1 module demonstrates the colour image processing syllabus: colour spaces
 
 All results are reproducible with `python run_part3_demo.py`. The full tables are in [`outputs/part3/results_table.md`](outputs/part3/results_table.md).
 
-**F1 score on synthetic scenes** (40 per condition, mean of 3 independent runs; standard deviations are at most 0.04):
+**F1 score on synthetic scenes** (40 per condition, mean of 3 independent runs; standard deviations are at most 0.05; every object has a slightly different colour):
 
 | Condition | RGB | HSV | HSV + enhancement | **HSV improved** | YOLO (COCO) | **YOLO fine-tuned** |
 |---|---|---|---|---|---|---|
-| normal | 1.00 | 1.00 | 1.00 | 0.97 | 0.14 | 1.00 |
-| low light | 0.00 | 0.53 | 0.78 | **1.00** | 0.01 | 0.71 |
-| bright light | 0.06 | **0.83** | **0.83** | 0.81 | 0.14 | 0.77 |
-| shadow | 0.65 | **0.99** | 0.97 | 0.97 | 0.14 | 0.94 |
-| colour cast | 0.95 | 0.81 | **0.97** | 0.73 | 0.07 | 0.84 |
-| noise | 1.00 | 1.00 | 0.91 | 0.95 | 0.00 | 1.00 |
-| cluttered background | 0.65 | 0.35 | 0.33 | 0.66 | 0.12 | **1.00** |
+| normal | 0.82 | 1.00 | 1.00 | 0.97 | 0.11 | 1.00 |
+| low light | 0.00 | 0.32 | 0.68 | **1.00** | 0.01 | 0.56 |
+| bright light | 0.00 | **0.86** | 0.84 | **0.86** | 0.14 | 0.82 |
+| shadow | 0.37 | 0.96 | 0.95 | **0.97** | 0.09 | 0.94 |
+| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.05 | 0.71 |
+| noise | 0.83 | **1.00** | 0.88 | 0.96 | 0.00 | 0.97 |
+| cluttered background | 0.30 | 0.36 | 0.34 | 0.67 | 0.11 | **1.00** |
 
 "HSV improved" = adaptive S/V thresholds + clutter filter. "YOLO fine-tuned" was trained on synthetic scenes of the same kind (different seeds), so its scores are optimistic.
 
 **Tracking** (5 synthetic videos with an occluder): the Kalman tracker has **13 identity switches against 30** for the original centroid tracker, at the same MOTA (0.87). Running detection every 2nd frame doubles the speed for 0.02 MOTA.
 
-**Colour naming** given the true box: CIELAB distance is correct for 98 % of objects in low light, against 71 % for the HSV rules.
+**Colour naming** given the true box: CIELAB distance is correct for 93 % of objects in low light, against 54 % for the HSV rules. In the other conditions the HSV rules are better.
 
 **Speed on CPU (640×480):**
 
 | Method | FPS |
 |---|---|
-| Classical, 6 colours | ≈190 |
-| Classical, 6 colours + Kalman tracking | ≈150 |
-| Classical improved (adaptive + clutter filter) | ≈110 |
-| YOLOv8n at 320 px | ≈75 |
-| YOLOv8n at 640 px, every 2nd frame | ≈49 |
-| YOLOv8n at 640 px | ≈33 |
+| Classical, 6 colours | ≈195 |
+| Classical, 6 colours + Kalman tracking | ≈155 |
+| Classical improved (adaptive + clutter filter) | ≈115 |
+| YOLOv8n at 320 px | ≈74 |
+| YOLOv8n at 640 px, every 2nd frame | ≈50 |
+| YOLOv8n at 640 px | ≈32 |
 | YOLOv8n at 640 px, ONNX Runtime | ≈27 (slower here) |
 
 **Main findings:**
 - **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
 - **Each improvement fixes one condition:** adaptive thresholds fix low light, the clutter filter doubles F1 on clutter, enhancement fixes colour casts. The ablation study shows that combining all of them is not best everywhere.
-- **Fine-tuning turns YOLO from useless on our shapes (0.14) into the best method on cluttered scenes (1.00)**, but it misses partly hidden objects.
+- **Fine-tuning turns YOLO from useless on our shapes (0.11) into the best method on cluttered scenes (1.00)**, but it misses partly hidden objects.
 - **ONNX Runtime was not faster than PyTorch on our CPU**; skipping frames was.
 - **Only one real photo is hand-labelled so far**, so the real-photo accuracy numbers are only indicative.
 
@@ -129,7 +129,7 @@ You need **Python 3.10–3.13**. No GPU is needed.
    pip install -r requirements.txt
    ```
 
-`ultralytics` installs PyTorch. The default build is fine on a CPU-only laptop. If you want a smaller download, install the CPU-only build of PyTorch first by following the instructions on pytorch.org. On the first YOLO run, Ultralytics downloads `yolov8n.pt` (about 6 MB) automatically.
+`ultralytics` installs PyTorch. The default build is fine on a CPU-only laptop. If you want a smaller download, install the CPU-only build of PyTorch first by following the instructions on pytorch.org. On the first YOLO run, Ultralytics downloads `yolov8n.pt` (about 6 MB) into the project folder automatically. To work offline later (for example in the viva), run the YOLO page once while you have internet, or copy `yolov8n.pt` into the project folder.
 
 ---
 

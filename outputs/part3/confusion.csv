@@ -1,55 +1,76 @@
 method,true,predicted,count
-HSV + enhancement,blue,blue,806
-HSV + enhancement,green,green,700
-HSV + enhancement,orange,orange,494
+HSV + enhancement,blue,blue,754
+HSV + enhancement,green,green,818
+HSV + enhancement,orange,orange,483
 HSV + enhancement,orange,red,43
-HSV + enhancement,orange,yellow,115
-HSV + enhancement,purple,purple,731
-HSV + enhancement,red,red,717
-HSV + enhancement,yellow,green,10
-HSV + enhancement,yellow,yellow,692
-HSV improved,blue,blue,717
-HSV improved,green,green,677
-HSV improved,orange,orange,562
-HSV improved,orange,yellow,114
-HSV improved,purple,purple,594
-HSV improved,red,red,659
-HSV improved,yellow,orange,1
-HSV improved,yellow,yellow,803
-HSV threshold,blue,blue,812
-HSV threshold,green,green,664
-HSV threshold,orange,orange,509
-HSV threshold,orange,yellow,114
-HSV threshold,purple,purple,548
-HSV threshold,red,red,646
-HSV threshold,yellow,orange,1
-HSV threshold,yellow,yellow,682
-RGB threshold,blue,blue,515
-RGB threshold,green,green,480
-RGB threshold,orange,orange,512
-RGB threshold,orange,yellow,114
-RGB threshold,purple,purple,476
-RGB threshold,red,red,482
-RGB threshold,yellow,yellow,557
-YOLOv8n + K-Means,blue,blue,33
-YOLOv8n + K-Means,green,green,25
+HSV + enhancement,orange,yellow,87
+HSV + enhancement,purple,purple,681
+HSV + enhancement,red,red,657
+HSV + enhancement,yellow,green,14
+HSV + enhancement,yellow,orange,10
+HSV + enhancement,yellow,yellow,588
+HSV improved,blue,blue,693
+HSV improved,green,green,805
+HSV improved,orange,orange,548
+HSV improved,orange,red,27
+HSV improved,orange,yellow,81
+HSV improved,purple,purple,568
+HSV improved,red,orange,1
+HSV improved,red,red,675
+HSV improved,yellow,orange,14
+HSV improved,yellow,yellow,691
+HSV threshold,blue,blue,734
+HSV threshold,green,green,730
+HSV threshold,orange,orange,489
+HSV threshold,orange,red,27
+HSV threshold,orange,yellow,81
+HSV threshold,purple,purple,490
+HSV threshold,red,red,633
+HSV threshold,yellow,orange,49
+HSV threshold,yellow,yellow,562
+RGB threshold,blue,blue,480
+RGB threshold,blue,purple,12
+RGB threshold,green,green,526
+RGB threshold,green,yellow,2
+RGB threshold,orange,orange,129
+RGB threshold,orange,red,23
+RGB threshold,orange,yellow,152
+RGB threshold,purple,blue,18
+RGB threshold,purple,purple,396
+RGB threshold,purple,red,3
+RGB threshold,red,orange,186
+RGB threshold,red,red,212
+RGB threshold,yellow,green,2
+RGB threshold,yellow,orange,16
+RGB threshold,yellow,red,8
+RGB threshold,yellow,yellow,313
+YOLOv8n + K-Means,blue,blue,20
+YOLOv8n + K-Means,blue,cyan,2
+YOLOv8n + K-Means,green,green,28
 YOLOv8n + K-Means,orange,brown,3
-YOLOv8n + K-Means,orange,orange,47
-YOLOv8n + K-Means,orange,yellow,20
-YOLOv8n + K-Means,purple,black,2
-YOLOv8n + K-Means,purple,pink,7
-YOLOv8n + K-Means,purple,purple,14
-YOLOv8n + K-Means,red,red,26
-YOLOv8n + K-Means,yellow,yellow,79
-YOLOv8n fine-tuned,blue,blue,834
-YOLOv8n fine-tuned,green,black,17
-YOLOv8n fine-tuned,green,green,741
-YOLOv8n fine-tuned,orange,brown,155
-YOLOv8n fine-tuned,orange,orange,510
-YOLOv8n fine-tuned,orange,yellow,114
-YOLOv8n fine-tuned,purple,black,63
-YOLOv8n fine-tuned,purple,pink,146
-YOLOv8n fine-tuned,purple,purple,553
-YOLOv8n fine-tuned,red,red,739
-YOLOv8n fine-tuned,yellow,orange,2
-YOLOv8n fine-tuned,yellow,yellow,812
+YOLOv8n + K-Means,orange,orange,40
+YOLOv8n + K-Means,orange,yellow,13
+YOLOv8n + K-Means,purple,black,1
+YOLOv8n + K-Means,purple,pink,2
+YOLOv8n + K-Means,purple,purple,20
+YOLOv8n + K-Means,red,red,22
+YOLOv8n + K-Means,yellow,orange,1
+YOLOv8n + K-Means,yellow,yellow,50
+YOLOv8n fine-tuned,blue,black,16
+YOLOv8n fine-tuned,blue,blue,741
+YOLOv8n fine-tuned,blue,cyan,27
+YOLOv8n fine-tuned,green,black,70
+YOLOv8n fine-tuned,green,green,807
+YOLOv8n fine-tuned,orange,brown,144
+YOLOv8n fine-tuned,orange,orange,489
+YOLOv8n fine-tuned,orange,red,46
+YOLOv8n fine-tuned,orange,yellow,83
+YOLOv8n fine-tuned,purple,black,94
+YOLOv8n fine-tuned,purple,pink,115
+YOLOv8n fine-tuned,purple,purple,506
+YOLOv8n fine-tuned,red,black,5
+YOLOv8n fine-tuned,red,orange,1
+YOLOv8n fine-tuned,red,red,760
+YOLOv8n fine-tuned,yellow,brown,2
+YOLOv8n fine-tuned,yellow,orange,74
+YOLOv8n fine-tuned,yellow,yellow,699

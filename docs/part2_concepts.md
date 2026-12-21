@@ -55,7 +55,7 @@ Our detector runs **opening first, then closing**: remove the specks, then fill 
 | Vertices | Shape |
 |---|---|
 | 3 | triangle |
-| 4 | square if the aspect ratio is about 1, otherwise rectangle |
+| 4 | square if the sides of the rotated box (`cv2.minAreaRect`) are about equal, otherwise rectangle |
 | 5 | pentagon |
 | many, with circularity > 0.8 | circle |
 
@@ -82,13 +82,13 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 - On our CPU it took about **30–60 ms per image**. On your laptop, see Part 3.
 
 ### 8. Dominant colour with K-Means (`dominant_colour`, `kmeans_numpy`)
-- Only the **central 60 %** of the box is kept, because the corners are usually background. It is resized to 40×40, giving 1600 pixels.
+- Only the **central 60 %** of the box is kept, because the corners are usually background. It is resized to 40×40, giving 1600 pixels, and converted to **CIELAB**, where distance matches how different two colours look.
 - **K-Means (k = 3)** groups the pixels into 3 colour clusters:
   1. Pick 3 random pixels as the cluster centres.
   2. Assign every pixel to its nearest centre.
   3. Move each centre to the mean of its pixels.
   4. Repeat until the centres stop moving.
-- The **largest cluster** gives the dominant colour. Its centre is converted to HSV and named with hue rules (`hsv_to_colour_name` in `utils.py`). Low saturation means white, gray or black.
+- The **largest cluster** gives the dominant colour. Its centre is converted back to BGR, then to HSV, and named with hue rules (`hsv_to_colour_name` in `utils.py`). Low saturation means white, gray or black.
 - If the largest cluster is white, gray or black (windows, tyres, shadows) and a *coloured* cluster holds at least 25 % of the pixels, we report the coloured one. That is why a red car with dark windows is still "Red Car".
 - We wrote K-Means **from scratch in NumPy** (about 1.4 ms per box) and also wired in `cv2.kmeans` (about 0.6 ms) for comparison. `12b_kmeans_palettes.png` shows the 3 clusters found in each box.
 

@@ -50,11 +50,11 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 - 40 synthetic scenes × 7 conditions × 3 runs, with ground truth; metric: F1 at IoU ≥ 0.5 with the correct colour
 - **Visual:** `outputs/part3/17_f1_by_condition.png` (main chart), `22_ablation.png` and `23_tracking.png`
 - Key numbers:
-  - HSV vs RGB in bright light: 0.83 vs 0.06
-  - Adaptive thresholds: low light 0.53 → 1.00; clutter filter: 0.35 → 0.66
-  - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.12)
+  - HSV vs RGB in bright light: 0.86 vs 0.00
+  - Adaptive thresholds: low light 0.32 → 1.00; clutter filter: 0.36 → 0.67
+  - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.11)
   - Kalman tracker: 13 ID switches vs 30
-  - Classical ≈190 FPS vs YOLO ≈33 FPS (ONNX was not faster)
+  - Classical ≈195 FPS vs YOLO ≈32 FPS (ONNX was not faster)
 
 ### Slide 9: GUI demo (Part 4)
 - Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video

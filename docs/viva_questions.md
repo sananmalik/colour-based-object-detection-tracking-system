@@ -76,10 +76,10 @@ Next steps:
 - Choose the enhancement steps automatically for each frame.
 
 **16. How do the adaptive thresholds work?**
-Instead of a fixed `V_min`, we take the 90th percentile of V in the frame and use 25 % of it (limited to 20–100). A dark frame gets a low `V_min`, so dark objects are still found. `S_min` is 60 % of the **Otsu** threshold of the S channel, which separates gray background from coloured objects. Low-light F1 went from 0.53 to 1.00.
+Instead of a fixed `V_min`, we take the 90th percentile of V in the frame and use 25 % of it (limited to 20–100). A dark frame gets a low `V_min`, so dark objects are still found. `S_min` is 60 % of the **Otsu** threshold of the S channel, which separates gray background from coloured objects. Low-light F1 went from 0.32 to 1.00.
 
 **17. What does the clutter filter measure?**
-Two region features for each blob: **solidity** = area ÷ convex-hull area (a real object is solid, clutter is ragged) and **texture** = mean |Laplacian| after blurring (a real object is smooth). The texture limit rises with the estimated noise level, so noisy images are not rejected. F1 on cluttered backgrounds roughly doubled (0.35 → 0.66).
+Two region features for each blob: **solidity** = area ÷ convex-hull area (a real object is solid, clutter is ragged) and **texture** = mean |Laplacian| after blurring (a real object is smooth). The texture limit rises with the estimated noise level, so noisy images are not rejected. F1 on cluttered backgrounds roughly doubled (0.36 → 0.67).
 
 **18. What is a Kalman filter, and why is it better than the centroid tracker?**
 It keeps a **state** (x, y, vx, vy) for each object. Each frame it **predicts** where the object will be from its velocity, then **corrects** the prediction with the measured centroid, weighting the two by their uncertainties. Matching uses the predicted position, and the **Hungarian algorithm** finds the best one-to-one assignment. During occlusion the prediction keeps moving the track, so the same ID is kept when the object reappears: identity switches fell from 30 to 13.
@@ -91,7 +91,7 @@ Multiple Object Tracking Accuracy = 1 − (missed + false positives + ID switche
 **Transfer learning**: we started from the COCO weights and trained for 25 epochs on 400 synthetic images labelled with our four shapes (YOLO format: class, centre x, centre y, width, height, all normalised). The early layers already detect edges and textures, so a small dataset is enough. Validation mAP@0.5 was 1.00; F1 on cluttered test scenes went from 0.12 (COCO model) to 1.00.
 
 **21. Why name colours in CIELAB?**
-CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 98 % of objects against 71 % for the HSV rules.
+CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 93 % of objects against 54 % for the HSV rules. In the other conditions the HSV rules were better, because paler colours land nearer the wrong prototype.
 
 **22. Did ONNX make YOLO faster?**
 No. On our CPU it was 37 ms per frame against 31 ms for PyTorch. Modern PyTorch is already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input. Running YOLO only every 2nd frame (with the Kalman filter predicting in between) gave a real speed-up: 49 instead of 33 FPS.

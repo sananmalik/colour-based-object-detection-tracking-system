@@ -96,7 +96,7 @@ Our detector runs opening, then closing.
 
 **29. Shape detection.** `approxPolyDP` (the **Douglas–Peucker** algorithm) simplifies the contour into a polygon with tolerance ε = 4 % of the perimeter.
 - 3 vertices: triangle.
-- 4 vertices: square or rectangle (decided by aspect ratio).
+- 4 vertices: square or rectangle, decided by the aspect ratio of the **rotated** bounding box (`cv2.minAreaRect`), so a tilted rectangle is not mistaken for a square.
 - Many vertices with **circularity = 4πA/P² > 0.8**: circle.
 
 **30. Counting and labelling.** Each detection gets the colour of the mask it came from, plus its shape, for example "Red Circle". We then count detections per colour.
@@ -114,7 +114,7 @@ Our detector runs opening, then closing.
 - **Confidence threshold:** boxes scoring below it (we use 0.35) are dropped.
 - **NMS (non-maximum suppression):** removes duplicate overlapping boxes, keeping the most confident one.
 
-**34. K-Means clustering (for dominant colour).** We take the central 60 % of each box and resize it to 40×40 pixels. K-Means then groups the pixels into k = 3 colour clusters:
+**34. K-Means clustering (for dominant colour).** We take the central 60 % of each box, resize it to 40×40 pixels and convert it to CIELAB. K-Means then groups the pixels into k = 3 colour clusters (in LAB, distance matches how different two colours look, so the lit and shaded parts of one object stay in the same cluster):
 1. Pick k random centres.
 2. Assign each pixel to its nearest centre.
 3. Move each centre to the mean of its pixels.
@@ -179,6 +179,6 @@ Code: `utils.hsv_to_colour_name`.
 ---
 
 ### The three sentences to remember
-1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.06 and HSV scores 0.83.
-2. **The classical method is fast (about 190 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
-3. **Each improvement fixes a specific failure**: adaptive thresholds fix low light (0.53 → 1.00), white balance + CLAHE fix colour casts (0.81 → 0.97), and the Kalman filter halves identity switches. This links Part 1 processing to Part 2 detection.
+1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.00 and HSV scores 0.86.
+2. **The classical method is fast (about 195 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
+3. **Each improvement fixes a specific failure**: adaptive thresholds fix low light (0.32 → 1.00), white balance + CLAHE fix colour casts (0.68 → 0.96), and the Kalman filter halves identity switches. This links Part 1 processing to Part 2 detection.

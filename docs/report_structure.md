@@ -14,11 +14,11 @@ Cover four things, in this order:
 1. **Problem:** detecting and tracking objects by colour is sensitive to lighting.
 2. **Method:** a classical DIP pipeline (HSV thresholding with adaptive thresholds, morphology, contours, moments, a clutter filter and a Kalman tracker) and a deep-learning pipeline (YOLOv8n, pre-trained and fine-tuned, + K-Means dominant colour named in CIELAB), plus a colour-processing module with from-scratch implementations and a Streamlit GUI.
 3. **Results, with numbers:**
-   - HSV keeps F1 = 0.83 in bright light, where RGB thresholding drops to 0.06.
-   - Adaptive thresholds raise low-light F1 from 0.53 to 1.00; Gray-World + CLAHE raise colour-cast F1 from 0.81 to 0.97.
-   - The clutter filter roughly doubles F1 on cluttered backgrounds (0.35 → 0.66); fine-tuned YOLO reaches 1.00 there.
+   - HSV keeps F1 = 0.86 in bright light, where RGB thresholding drops to 0.00.
+   - Adaptive thresholds raise low-light F1 from 0.32 to 1.00; Gray-World + CLAHE raise colour-cast F1 from 0.68 to 0.96.
+   - The clutter filter roughly doubles F1 on cluttered backgrounds (0.36 → 0.67); fine-tuned YOLO reaches 1.00 there.
    - The Kalman tracker halves identity switches (30 → 13).
-   - Classical runs at about 190 FPS against about 33 FPS for YOLOv8n on a CPU.
+   - Classical runs at about 195 FPS against about 32 FPS for YOLOv8n on a CPU.
 4. **Conclusion:** the two are complementary, so a hybrid is recommended.
 
 **Keywords:** colour image processing, HSV, morphological operations, object tracking, YOLOv8, K-Means.
