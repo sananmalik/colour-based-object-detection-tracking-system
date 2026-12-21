@@ -1,1 +1,220 @@
-# colour-based-object-detection-tracking-system
+# Smart Colour-Based Object Detection & Tracking System
+### using Classical Digital Image Processing and Deep Learning
+
+**Course:** Digital Image Processing · **Class:** CS 5A · **Instructor:** [Instructor's name]
+**Team:** [Member 1], [Member 2], [Member 3]
+
+This project detects, labels, counts and tracks objects by their **colour** in two ways and compares them:
+
+1. **Classical DIP:** colour-space conversion, HSV thresholding, morphology, contours, moments and a centroid tracker. Every step is written and explained by us.
+2. **Deep learning:** a pre-trained **YOLOv8n** detector. Each object's dominant colour is found with **K-Means** (written in NumPy), giving labels like "Blue Bus".
+
+A Part 1 module demonstrates the colour image processing syllabus: colour spaces, histograms, equalization, enhancement, filtering and pseudo-colouring. It includes operations **implemented from scratch** and compared with OpenCV. Everything runs on a **normal laptop CPU** (no GPU needed) and can be used through a **Streamlit GUI**.
+
+![GUI: colour detection tab](docs/screenshots/gui_tab3.png)
+
+---
+
+## Key results
+
+All results are reproducible with `python run_part3_demo.py`. The full tables are in [`outputs/part3/results_table.md`](outputs/part3/results_table.md).
+
+**F1 score on 40 synthetic scenes per condition (234 objects):**
+
+| Condition | RGB threshold | **HSV threshold** | **HSV + enhancement** | YOLOv8n + K-Means |
+|---|---|---|---|---|
+| normal | 1.00 | 1.00 | 1.00 | 0.12 |
+| low light | 0.00 | 0.54 | **0.78** | 0.03 |
+| bright light | 0.03 | **0.82** | **0.82** | 0.12 |
+| shadow | 0.66 | **1.00** | 0.97 | 0.16 |
+| colour cast | 0.94 | 0.81 | **0.97** | 0.03 |
+| noise | 1.00 | 1.00 | 0.91 | 0.00 |
+| cluttered background | **0.66** | 0.37 | 0.34 | 0.11 |
+
+**Speed on CPU (640×480):**
+
+| Method | FPS |
+|---|---|
+| Classical, 6 colours | ≈160 |
+| Classical, 6 colours + tracking | ≈145 |
+| YOLOv8n at 320 px | ≈50 |
+| YOLOv8n at 640 px | ≈25 |
+
+**Main findings:**
+- **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
+- **Part 1 enhancement** (Gray-World + CLAHE) fixes colour casts and dark scenes, but amplifies noise.
+- **Classical methods fail on cluttered backgrounds**, because any same-coloured blob becomes a detection.
+- **YOLO finds real objects reliably under lighting changes** but knows only the 80 COCO classes, so it can't find abstract shapes. Its K-Means colour names also change with lighting.
+
+These numbers come from our test machine. Accuracy numbers are deterministic, but FPS depends on your computer.
+
+---
+
+## Project structure
+
+```
+├── app.py                    # Part 4 - Streamlit GUI (5 tabs)
+├── colour_processing.py      # Part 1 - colour spaces, histograms, enhancement, filters, from-scratch code
+├── classical_detection.py    # Part 2A - HSV detection, morphology, contours, shapes, tracking
+├── yolo_detection.py         # Part 2B - YOLOv8n + K-Means dominant colour + colour filter
+├── evaluation.py             # Part 3 - test scenes, conditions, metrics, FPS benchmark
+├── utils.py                  # shared helpers (I/O, timing, colour naming, test image/video)
+├── run_part1_demo.py         # generates outputs/part1 figures
+├── run_part2_demo.py         # generates outputs/part2 figures + tracking video
+├── run_part3_demo.py         # runs the evaluation -> outputs/part3 (CSV, tables, charts)
+├── requirements.txt
+├── .streamlit/config.toml    # GUI theme / settings
+├── sample_images/            # fruits.jpg, baboon.jpg (see CREDITS.md)
+├── outputs/                  # all generated figures and results (part1, part2, part3)
+└── docs/
+    ├── dip_concepts.md         # every DIP concept in simple words (start here for the viva)
+    ├── part1_concepts.md       # detailed notes: colour processing
+    ├── part2_concepts.md       # detailed notes: detection & tracking
+    ├── part3_evaluation.md     # methodology, results, discussion, limitations, future work
+    ├── viva_questions.md       # 15 likely viva questions with answers
+    ├── presentation_outline.md # 10-slide presentation plan
+    ├── report_structure.md     # report template with references
+    └── screenshots/            # GUI screenshots
+```
+
+---
+
+## Setup
+
+You need **Python 3.10–3.13**. No GPU is needed.
+
+1. Get the code:
+   ```bash
+   git clone https://github.com/sananmalik/colour-based-object-detection-tracking-system.git
+   ```
+   ```bash
+   cd colour-based-object-detection-tracking-system
+   ```
+
+2. Create a virtual environment (recommended):
+   ```bash
+   python -m venv .venv
+   ```
+   Activate it on Windows:
+   ```bash
+   .venv\Scripts\activate
+   ```
+   Or on macOS / Linux:
+   ```bash
+   source .venv/bin/activate
+   ```
+
+3. Install the requirements:
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+`ultralytics` installs PyTorch. The default build is fine on a CPU-only laptop. If you want a smaller download, install the CPU-only build of PyTorch first by following the instructions on pytorch.org. On the first YOLO run, Ultralytics downloads `yolov8n.pt` (about 6 MB) automatically.
+
+---
+
+## How to run
+
+### The GUI
+```bash
+streamlit run app.py
+```
+Then open the link it prints (normally <http://localhost:8501>).
+
+The **sidebar** has:
+- **Input source:** Sample Image, Upload Image, Webcam snapshot or Video.
+- **Max image size**, to keep things fast.
+- **Simulate lighting:** low light, bright light, shadow, colour cast or noise.
+
+| Tab | What you can do |
+|---|---|
+| 🎨 Colour Spaces | See RGB/HSV/LAB/YCrCb/Gray channels with explanations, histograms, and RGB-vs-V equalization (with hue-shift metric). Compare our from-scratch code with OpenCV. |
+| ✨ Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian/median/bilateral filters (with PSNR), pseudo-colouring. All have live sliders and a download button. |
+| 🎯 Colour Detection | Preset colours or custom HSV sliders, morphology and area sliders, counts per colour, masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
+| 🤖 YOLO Detection | YOLOv8n with colour labels; confidence, input size and k sliders; "show only red objects" filter; class filter; video and live webcam. |
+| 📊 Comparison | Classical vs YOLO on the current image, a lighting test, and the Part 3 charts and tables. |
+
+The **live webcam** option reads the camera of the computer that runs Streamlit, so run the app on your own laptop to use it.
+
+### Command-line demos (figures for the report)
+Generate the Part 1 figures (colour processing) in `outputs/part1`:
+```bash
+python run_part1_demo.py
+```
+Generate the Part 2 figures (detection and tracking) and the tracking video in `outputs/part2`:
+```bash
+python run_part2_demo.py
+```
+Run the Part 3 evaluation (about 1–3 min) to write the CSVs, tables and charts in `outputs/part3`:
+```bash
+python run_part3_demo.py
+```
+
+Useful options:
+- `run_part1_demo.py`: `--image photo.jpg`, `--webcam`, `--show`
+- `run_part2_demo.py`: `--no-yolo`
+- `run_part3_demo.py`: `--quick`, `--no-yolo`
+
+Running with `--quick` or `--no-yolo` overwrites the full results, so run the full version last.
+
+### Desktop tools (OpenCV windows; need a screen and webcam)
+HSV trackbar tuner on the webcam (`p` prints the range, `q` quits):
+```bash
+python classical_detection.py --tune
+```
+HSV trackbar tuner on a photo:
+```bash
+python classical_detection.py --tune --image photo.jpg
+```
+Live colour tracking with motion trails on the webcam:
+```bash
+python classical_detection.py --track
+```
+Run YOLO with colour labels on a photo, keeping only red and blue objects:
+```bash
+python yolo_detection.py --image photo.jpg --only red blue
+```
+Run YOLO with colour labels on the webcam:
+```bash
+python yolo_detection.py --video 0
+```
+
+---
+
+## Concepts covered
+
+| Syllabus topic | Where it is used |
+|---|---|
+| Colour models (RGB, HSV, LAB, YCrCb, Gray) | `convert_colour_spaces`, channel explanations |
+| Histogram and histogram equalization | `equalize_hsv_v`, `equalize_rgb_separately`, `histogram_equalization_scratch` |
+| Point operations (gamma, contrast stretching, LUTs) | `gamma_correction`, `contrast_stretching` |
+| Adaptive equalization (CLAHE) | `clahe_on_lab` |
+| Colour constancy / white balance | `gray_world_white_balance` |
+| Spatial filtering (Gaussian, median, bilateral) | `gaussian_filter`, `median_filter`, `bilateral_filter`, `psnr` |
+| Pseudo-colour image processing | `pseudo_colour`, `pseudo_colour_scratch` |
+| Segmentation by colour thresholding | `threshold_hsv`, `colour_mask` |
+| Morphological image processing | `morph`, `clean_mask` |
+| Contours, moments, shape description | `find_objects`, `classify_shape` |
+| Object tracking | `CentroidTracker` |
+| Clustering (K-Means) | `kmeans_numpy`, `dominant_colour` |
+| CNN object detection (YOLO) | `YOLODetector` |
+| Evaluation (IoU, precision, recall, F1, PSNR, FPS) | `evaluation.py` |
+
+**Written from scratch with NumPy only:** RGB→HSV, RGB→Gray, histogram equalization, K-Means and a heat-map colour map. All are checked against OpenCV, and the from-scratch HSV and equalization outputs agree with OpenCV's on 100 % of pixels (within ±1).
+
+For the viva, start with [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`docs/viva_questions.md`](docs/viva_questions.md).
+
+---
+
+## Limitations (short)
+- The HSV ranges are fixed and tuned by hand.
+- Same-coloured background clutter causes false positives.
+- Shape labels only make sense for flat shapes.
+- The simple tracker can swap IDs when objects cross.
+- YOLO is limited to the COCO classes and runs at about 25 FPS on a CPU.
+- Accuracy was measured on synthetic scenes.
+
+See [`docs/part3_evaluation.md`](docs/part3_evaluation.md) for the full discussion and future work.
+
+## Acknowledgements
+Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io) and [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).
