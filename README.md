@@ -11,7 +11,7 @@ This project detects, labels, counts and tracks objects by their **colour** in t
 
 A Part 1 module demonstrates the colour image processing syllabus: colour spaces, histograms, equalization, enhancement, filtering and pseudo-colouring. It includes operations **implemented from scratch** and compared with OpenCV. Everything runs on a **normal laptop CPU** (no GPU needed) and can be used through a **Streamlit GUI**.
 
-![GUI: colour detection tab](docs/screenshots/gui_tab3.png)
+![GUI: colour detection page](docs/screenshots/gui_colour_detection.png)
 
 ---
 
@@ -53,7 +53,9 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 ## Project structure
 
 ```
-├── app.py                    # Part 4 - Streamlit GUI (5 tabs)
+├── app.py                    # Part 4 - Streamlit GUI (7 pages)
+├── ui_components.py          # reusable GUI parts: cards, tables, charts, bounding boxes
+├── styles.py                 # GUI stylesheet (dark theme)
 ├── colour_processing.py      # Part 1 - colour spaces, histograms, enhancement, filters, from-scratch code
 ├── classical_detection.py    # Part 2A - HSV detection, morphology, contours, shapes, tracking
 ├── yolo_detection.py         # Part 2B - YOLOv8n + K-Means dominant colour + colour filter
@@ -121,18 +123,22 @@ streamlit run app.py
 ```
 Then open the link it prints (normally <http://localhost:8501>).
 
-The **sidebar** has:
-- **Input source:** Sample Image, Upload Image, Webcam snapshot or Video.
-- **Max image size**, to keep things fast.
-- **Simulate lighting:** low light, bright light, shadow, colour cast or noise.
+The app uses a dark theme. The **sidebar** has the page navigation and the settings, grouped in sections that open and close:
+- **Input source:** sample image, uploaded image, webcam snapshot or video.
+- **Image size and lighting:** maximum image side (for speed) and a simulated lighting condition (low light, bright light, shadow, colour cast or noise).
+- Settings for the current page, such as detection mode, morphology or YOLO confidence.
 
-| Tab | What you can do |
+| Page | What you can do |
 |---|---|
-| 🎨 Colour Spaces | See RGB/HSV/LAB/YCrCb/Gray channels with explanations, histograms, and RGB-vs-V equalization (with hue-shift metric). Compare our from-scratch code with OpenCV. |
-| ✨ Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian/median/bilateral filters (with PSNR), pseudo-colouring. All have live sliders and a download button. |
-| 🎯 Colour Detection | Preset colours or custom HSV sliders, morphology and area sliders, counts per colour, masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
-| 🤖 YOLO Detection | YOLOv8n with colour labels; confidence, input size and k sliders; "show only red objects" filter; class filter; video and live webcam. |
-| 📊 Comparison | Classical vs YOLO on the current image, a lighting test, and the Part 3 charts and tables. |
+| Home | Project overview, summary figures (colour spaces, algorithms, average FPS, objects detected) and the processing pipeline. |
+| Colour Spaces | RGB, HSV, LAB, YCrCb and Gray channels with one-line explanations, interactive histograms, and RGB vs V-channel equalization with the hue-shift metric. Compare our from-scratch code with OpenCV. |
+| Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian, median and bilateral filters (with PSNR), pseudo-colouring. A before/after slider (or side-by-side view), brightness histogram and download button. |
+| Colour Detection | Preset colours or a custom HSV range, morphology and area settings, a results panel (counts, time, FPS, detection table), masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
+| YOLO Detection | YOLOv8n with colour labels; confidence, input size and k settings; colour filter (for example only red objects); class filter; video and live webcam. |
+| Comparison | Classical DIP and YOLOv8 side by side on the current image, a lighting test, and the Part 3 evaluation charts and tables. |
+| About | Team, course details, library versions and the list of implemented algorithms. |
+
+Charts are interactive (Plotly): hover to see values. The before/after slider loads a small script from `cdn.knightlab.com`, so it needs an internet connection in the browser; without one, choose "Side by side" under Display in the sidebar.
 
 The **live webcam** option reads the camera of the computer that runs Streamlit, so run the app on your own laptop to use it.
 
@@ -217,4 +223,4 @@ For the viva, start with [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`do
 See [`docs/part3_evaluation.md`](docs/part3_evaluation.md) for the full discussion and future work.
 
 ## Acknowledgements
-Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io) and [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).
+Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io), [Plotly](https://plotly.com/python/) and [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).

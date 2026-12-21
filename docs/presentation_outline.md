@@ -7,7 +7,7 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 ### Slide 1: Title
 - **Smart Colour-Based Object Detection & Tracking System**, using Classical DIP and Deep Learning
 - Team names · CS 5A · Digital Image Processing · Instructor's name · date
-- **Visual:** a hero image, either `outputs/part2/12_yolo_colour.png` (the "Blue Bus" panel) or `docs/screenshots/gui_tab3.png`
+- **Visual:** a hero image, either `outputs/part2/12_yolo_colour.png` (the "Blue Bus" panel) or `docs/screenshots/gui_colour_detection.png`
 - *Say:* "We built a system that detects, names, counts and tracks objects by colour in two ways, and compared them scientifically."
 
 ### Slide 2: Problem and objectives
@@ -56,12 +56,12 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
   - Clutter: classical drops to 0.37
 
 ### Slide 9: GUI demo (Part 4)
-- Streamlit app: 5 tabs, live HSV sliders, lighting simulator, download buttons, webcam and video
+- Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video
 - **Visual:** 2–3 screenshots from `docs/screenshots/`, **or switch to a live demo**
 - Live demo plan (about 2 min):
-  1. Colour Detection tab: move the H slider and watch the mask.
+  1. Colour Detection page: move the H slider and watch the mask.
   2. Set "Simulate lighting" to low light → detections drop → tick "Enhance first" → they come back.
-  3. YOLO tab: filter to "red".
+  3. YOLO Detection page: filter to "red".
 
 ### Slide 10: Conclusion, limitations and future work
 - **Conclusion:** HSV makes classical detection robust to lighting, and it is fast and explainable. YOLO adds object understanding at about 6× the cost. A **hybrid** is best.

@@ -4,5 +4,7 @@ opencv-python>=4.8        # on a headless server use opencv-python-headless inst
 numpy>=1.24
 matplotlib>=3.7
 streamlit>=1.50           # GUI (Part 4)
+plotly>=5.18              # interactive charts in the GUI
+streamlit-image-comparison>=0.0.4  # before/after slider in the GUI
 ultralytics>=8.1          # YOLOv8 (Part 2B) - installs PyTorch (CPU build is fine)
 pandas>=2.0               # results tables (Part 3)

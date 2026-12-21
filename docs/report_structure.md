@@ -58,7 +58,7 @@ Summarise each topic in 1–2 paragraphs and cite it:
   - the 4 methods
   - metrics (IoU, precision, recall, F1, FPS)
   - the real-photo robustness protocol
-- 3.7 **GUI design:** the tabs and their features, with screenshots.
+- 3.7 **GUI design:** the pages and their features, with screenshots.
 
 ## 4. Results and Discussion (5–7 pages)
 - 4.1 **Colour processing results:** Figs 01–07; the hue-shift numbers; the from-scratch vs OpenCV table (speed and agreement).
@@ -71,7 +71,7 @@ Summarise each topic in 1–2 paragraphs and cite it:
   - HSV vs RGB stability (Fig 16)
   - real-photo robustness (Table 4, Fig 20)
 - 4.5 **Discussion:** why each method wins or loses (copy and adapt the points in `docs/part3_evaluation.md` §3), and the summary "which method when" table.
-- 4.6 **GUI:** screenshots of the five tabs.
+- 4.6 **GUI:** screenshots of the seven pages.
 
 ## 5. Conclusion and Future Work (1–1.5 pages)
 - 5.1 **Conclusion:** answer each objective in one or two sentences, with numbers.
