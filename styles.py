@@ -37,8 +37,11 @@ p, li {{ line-height: 1.6; }}
 code {{ font-family: 'JetBrains Mono', monospace; }}
 
 /* ---------- hide Streamlit chrome (keep the sidebar toggle) ---------- */
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
+/* hide the menu and toolbar actions, but NOT the toolbar itself:
+   the button that re-opens a collapsed sidebar lives inside it */
+#MainMenu, footer, [data-testid="stToolbarActions"], [data-testid="stMainMenu"], [data-testid="stDecoration"],
 [data-testid="stAppDeployButton"], .stDeployButton {{ display: none !important; }}
+[data-testid="stExpandSidebarButton"] {{ color: {TEXT}; }}
 header[data-testid="stHeader"] {{ background: transparent; height: 2.2rem; }}
 
 /* ---------- sidebar ---------- */
