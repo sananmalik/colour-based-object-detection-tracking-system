@@ -52,11 +52,23 @@ def available_models() -> dict[str, str]:
 # ===========================================================================
 # K-Means (implemented from scratch with NumPy) + dominant colour
 # ===========================================================================
+def _squared_distances(pixels: np.ndarray, centres: np.ndarray) -> np.ndarray:
+    """Squared Euclidean distance of every pixel to every centre: shape (N, k).
+
+    Uses |p - c|^2 = |p|^2 - 2 p.c + |c|^2, so the middle term is one matrix
+    product (fast) instead of an (N, k, 3) temporary array. The square root
+    is not needed: the nearest centre is the same either way.
+    """
+    p2 = (pixels ** 2).sum(axis=1)[:, None]
+    c2 = (centres ** 2).sum(axis=1)[None, :]
+    return np.maximum(p2 - 2 * pixels @ centres.T + c2, 0)  # tiny negatives from rounding -> 0
+
+
 def _kmeans_pp_init(pixels: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
     """k-means++ starting centres (explained in kmeans_numpy)."""
     centres = [pixels[rng.integers(len(pixels))]]
     for _ in range(1, k):
-        d2 = np.min(((pixels[:, None, :] - np.array(centres)[None, :, :]) ** 2).sum(axis=2), axis=1)
+        d2 = _squared_distances(pixels, np.array(centres)).min(axis=1)
         p = d2 / d2.sum() if d2.sum() > 0 else None  # all pixels identical: any pixel will do
         centres.append(pixels[rng.choice(len(pixels), p=p)])
     return np.array(centres, dtype=np.float32)
@@ -87,18 +99,19 @@ def kmeans_numpy(pixels: np.ndarray, k: int = KMEANS_K, max_iter: int = 20, tol:
     for _ in range(attempts):
         centres = _kmeans_pp_init(pixels, k, rng)
         for _ in range(max_iter):
-            # distance of every pixel to every centre: shape (N, k)
-            dist = np.linalg.norm(pixels[:, None, :] - centres[None, :, :], axis=2)
-            labels = dist.argmin(axis=1)
-            new = np.array([pixels[labels == i].mean(axis=0) if np.any(labels == i) else centres[i]
-                            for i in range(k)], dtype=np.float32)
+            labels = _squared_distances(pixels, centres).argmin(axis=1)  # nearest centre of every pixel
+            # mean of each cluster: per-cluster sums (bincount with weights) / per-cluster counts
+            counts = np.bincount(labels, minlength=k)
+            sums = np.stack([np.bincount(labels, weights=pixels[:, c], minlength=k) for c in range(pixels.shape[1])],
+                            axis=1)
+            new = np.where(counts[:, None] > 0, sums / np.maximum(counts, 1)[:, None], centres).astype(np.float32)
             shift = np.abs(new - centres).max()
             centres = new
             if shift < tol:
                 break
-        dist = np.linalg.norm(pixels[:, None, :] - centres[None, :, :], axis=2)
+        dist = _squared_distances(pixels, centres)
         labels = dist.argmin(axis=1)
-        inertia = float((dist.min(axis=1) ** 2).sum())
+        inertia = float(dist.min(axis=1).sum())
         if best is None or inertia < best[0]:
             best = (inertia, centres, labels)
     _, centres, labels = best

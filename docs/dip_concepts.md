@@ -181,5 +181,5 @@ Code: `utils.hsv_to_colour_name`.
 
 ### The three sentences to remember
 1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.00 and HSV scores 0.86.
-2. **The classical method is fast (about 190 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
+2. **The classical method is fast (about 200 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
 3. **Each improvement fixes a specific failure**: adaptive thresholds fix low light (0.32 → 1.00), white balance + CLAHE fix colour casts (0.68 → 0.96), and the Kalman filter halves identity switches. This links Part 1 processing to Part 2 detection.

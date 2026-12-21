@@ -22,5 +22,5 @@ colour cast,YOLOv8n + K-Means (LAB naming),8,7,5,87.5,71.42857142857143
 noise,HSV threshold,19,11,11,57.89473684210526,100.0
 noise,HSV + enhancement,12,7,7,58.333333333333336,100.0
 noise,HSV adaptive,28,16,16,57.142857142857146,100.0
-noise,YOLOv8n + K-Means,8,5,4,62.5,80.0
-noise,YOLOv8n + K-Means (LAB naming),8,5,2,62.5,40.0
+noise,YOLOv8n + K-Means,8,5,3,62.5,60.0
+noise,YOLOv8n + K-Means (LAB naming),8,5,3,62.5,60.0

@@ -100,7 +100,7 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 - Why steps 1 and 5 matter: with plain random starts, two centres can begin inside the same colour. K-Means then splits that colour in two and merges two other colours. Our test (`tests/test_scratch_vs_opencv.py`) found this happening; with k-means++ and three attempts it did not happen in 200 of 200 trials.
 - The **largest cluster** gives the dominant colour. Its centre is converted back to BGR, then to HSV, and named with hue rules (`hsv_to_colour_name` in `utils.py`). Low saturation means white, gray or black.
 - If the largest cluster is white, gray or black (windows, tyres, shadows) and a *coloured* cluster holds at least 25 % of the pixels, we report the coloured one. That is why a red car with dark windows is still "Red Car".
-- We wrote K-Means **from scratch in NumPy** (about 1.4 ms per box) and also wired in `cv2.kmeans` (about 0.6 ms) for comparison. `12b_kmeans_palettes.png` shows the 3 clusters found in each box.
+- We wrote K-Means **from scratch in NumPy** (about 4–5 ms per box with 3 attempts) and also wired in `cv2.kmeans` (about 0.7 ms) for comparison. `12b_kmeans_palettes.png` shows the 3 clusters found in each box.
 
 ### 9. Colour filtering (`filter_detections`, `13_colour_filter.png`)
 After labelling, we keep only the detections whose colour is in the user's list, for example "show me only blue objects". YOLO can also be restricted to certain classes (`classes=[...]`).

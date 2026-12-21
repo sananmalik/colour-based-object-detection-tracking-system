@@ -1,15 +1,14 @@
 pipeline,stage,ms
-Classical (6 colours),Blur + HSV conversion,1.1938903499867592
-Classical (6 colours),Thresholding,1.724731400327073
-Classical (6 colours),Morphology,2.1061895500679384
-Classical (6 colours),Contours + shape,0.46874589988874504
-Classical (6 colours),Clutter filter,0.0008243498996307608
-Classical improved,Blur + HSV conversion,2.4786327500805783
-Classical improved,Thresholding,1.8120043001545127
-Classical improved,Morphology,2.1932456996637484
-Classical improved,Contours + shape,0.49690985015331535
-Classical improved,Clutter filter,2.5908510498993564
-YOLOv8n 640 + K-Means,"Pre-processing (resize, normalise)",1.0076615500111075
-YOLOv8n 640 + K-Means,Network (inference),35.54696149994925
-YOLOv8n 640 + K-Means,Post-processing (NMS),0.6409411998902215
-YOLOv8n 640 + K-Means,K-Means colour,0.5601861999821267
+Classical (6 colours),Blur + HSV conversion,1.3012763500228175
+Classical (6 colours),Thresholding,1.7357603500386176
+Classical (6 colours),Morphology,2.1161330001177703
+Classical (6 colours),Contours + shape,0.4541667498415336
+Classical improved,Blur + HSV conversion,2.4909609001042554
+Classical improved,Thresholding,1.7250850498385262
+Classical improved,Morphology,2.1284248999563715
+Classical improved,Contours + shape,0.4724703000192676
+Classical improved,Clutter filter,2.5273002500398434
+YOLOv8n 640 + K-Means,"Pre-processing (resize, normalise)",0.8607985500930226
+YOLOv8n 640 + K-Means,Network (inference),28.526982500125087
+YOLOv8n 640 + K-Means,Post-processing (NMS),0.5845964501077106
+YOLOv8n 640 + K-Means,K-Means colour,0.9728495499530254

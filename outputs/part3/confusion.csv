@@ -48,29 +48,29 @@ YOLOv8n + K-Means,blue,blue,20
 YOLOv8n + K-Means,blue,cyan,2
 YOLOv8n + K-Means,green,green,28
 YOLOv8n + K-Means,orange,brown,3
-YOLOv8n + K-Means,orange,orange,40
+YOLOv8n + K-Means,orange,orange,39
+YOLOv8n + K-Means,orange,red,1
 YOLOv8n + K-Means,orange,yellow,13
 YOLOv8n + K-Means,purple,black,1
-YOLOv8n + K-Means,purple,pink,2
-YOLOv8n + K-Means,purple,purple,20
+YOLOv8n + K-Means,purple,pink,3
+YOLOv8n + K-Means,purple,purple,19
 YOLOv8n + K-Means,red,red,22
 YOLOv8n + K-Means,yellow,orange,1
 YOLOv8n + K-Means,yellow,yellow,50
-YOLOv8n fine-tuned,blue,black,16
+YOLOv8n fine-tuned,blue,black,17
 YOLOv8n fine-tuned,blue,blue,741
-YOLOv8n fine-tuned,blue,cyan,27
-YOLOv8n fine-tuned,green,black,70
-YOLOv8n fine-tuned,green,green,807
-YOLOv8n fine-tuned,orange,brown,144
+YOLOv8n fine-tuned,blue,cyan,26
+YOLOv8n fine-tuned,green,black,69
+YOLOv8n fine-tuned,green,green,808
+YOLOv8n fine-tuned,orange,brown,138
 YOLOv8n fine-tuned,orange,orange,489
-YOLOv8n fine-tuned,orange,red,46
-YOLOv8n fine-tuned,orange,yellow,83
-YOLOv8n fine-tuned,purple,black,94
-YOLOv8n fine-tuned,purple,pink,115
+YOLOv8n fine-tuned,orange,red,54
+YOLOv8n fine-tuned,orange,yellow,81
+YOLOv8n fine-tuned,purple,black,93
+YOLOv8n fine-tuned,purple,pink,116
 YOLOv8n fine-tuned,purple,purple,506
-YOLOv8n fine-tuned,red,black,5
+YOLOv8n fine-tuned,red,black,6
 YOLOv8n fine-tuned,red,orange,1
-YOLOv8n fine-tuned,red,red,760
-YOLOv8n fine-tuned,yellow,brown,2
-YOLOv8n fine-tuned,yellow,orange,74
+YOLOv8n fine-tuned,red,red,759
+YOLOv8n fine-tuned,yellow,orange,76
 YOLOv8n fine-tuned,yellow,yellow,699

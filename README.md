@@ -27,7 +27,7 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 | low light | 0.00 | 0.32 | 0.68 | **1.00** | 0.01 | 0.56 |
 | bright light | 0.00 | **0.86** | 0.84 | **0.86** | 0.14 | 0.82 |
 | shadow | 0.37 | 0.96 | 0.95 | **0.97** | 0.09 | 0.94 |
-| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.05 | 0.71 |
+| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.04 | 0.70 |
 | noise | 0.83 | **1.00** | 0.88 | 0.96 | 0.00 | 0.97 |
 | cluttered background | 0.30 | 0.36 | 0.34 | 0.67 | 0.11 | **1.00** |
 
@@ -35,19 +35,19 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 
 **Tracking** (5 synthetic videos with an occluder): the Kalman tracker has **13 identity switches against 30** for the original centroid tracker, at the same MOTA (0.87). Running detection every 2nd frame doubles the speed for 0.02 MOTA.
 
-**Colour naming** given the true box: CIELAB distance is correct for 93 % of objects in low light, against 54 % for the HSV rules. In the other conditions the HSV rules are better.
+**Colour naming** given the true box: CIELAB distance is correct for 94 % of objects in low light, against 57 % for the HSV rules. In the other conditions the HSV rules are better.
 
 **Speed on CPU (640×480):**
 
 | Method | FPS |
 |---|---|
-| Classical, 6 colours | ≈190 |
-| Classical, 6 colours + Kalman tracking | ≈155 |
+| Classical, 6 colours | ≈200 |
+| Classical, 6 colours + Kalman tracking | ≈150 |
 | Classical improved (adaptive + clutter filter) | ≈110 |
-| YOLOv8n at 320 px | ≈72 |
-| YOLOv8n at 640 px, every 2nd frame | ≈50 |
+| YOLOv8n at 320 px | ≈67 |
+| YOLOv8n at 640 px, every 2nd frame | ≈46 |
 | YOLOv8n at 640 px | ≈31 |
-| YOLOv8n at 640 px, ONNX Runtime | ≈25 (slower here) |
+| YOLOv8n at 640 px, ONNX Runtime | ≈24 (slower here) |
 
 **Main findings:**
 - **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
@@ -56,7 +56,7 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 - **ONNX Runtime was not faster than PyTorch on our CPU**; skipping frames was.
 - **Before detection, a median filter is the safest choice against noise** (F1 ≥ 0.99 for Gaussian noise up to σ = 60 and salt-and-pepper noise up to 60 %). The bilateral filter fails on strong noise.
 - **The line-crossing counter needs a good tracker:** near the occluding bar the Kalman tracker counts 21 of 28 crossings, the centroid tracker only 7.
-- **In YOLO, the network takes over 90 % of the time;** our K-Means colour step adds only about 0.6 ms.
+- **In YOLO, the network takes over 90 % of the time;** our K-Means colour step adds only about 1 ms.
 - **Only one real photo is hand-labelled so far**, so the real-photo accuracy numbers are only indicative.
 
 These numbers come from our test machine. Accuracy numbers are deterministic, but FPS depends on your computer.
@@ -99,6 +99,8 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
     ├── part2_concepts.md       # detailed notes: detection & tracking
     ├── part3_evaluation.md     # methodology, results, discussion, limitations, future work
     ├── viva_questions.md       # 15 likely viva questions with answers
+    ├── viva_guide.md           # full viva preparation guide (90 Q&A, formulas, results)
+    ├── viva_guide.pdf          # the same guide as an 18-page PDF
     ├── presentation_outline.md # 10-slide presentation plan
     ├── report_structure.md     # report template with references
     └── screenshots/            # GUI screenshots
@@ -295,7 +297,7 @@ What the tests cover:
 
 **Written from scratch with NumPy only:** RGB→HSV, RGB→Gray, histogram equalization, K-Means and a heat-map colour map. All are checked against OpenCV, and the from-scratch HSV and equalization outputs agree with OpenCV's on 100 % of pixels (within ±1).
 
-For the viva, start with [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`docs/viva_questions.md`](docs/viva_questions.md).
+For the viva, read [`docs/viva_guide.pdf`](docs/viva_guide.pdf) (everything in one file). Then see [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`docs/viva_questions.md`](docs/viva_questions.md).
 
 ---
 

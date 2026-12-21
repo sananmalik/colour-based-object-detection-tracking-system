@@ -8,27 +8,27 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 |---|---|---|---|---|---|---|
 | normal | 0.82 +- 0.01 | 1.00 +- 0.00 | 1.00 +- 0.00 | 0.97 +- 0.01 | 0.11 +- 0.01 | 1.00 +- 0.00 |
 | low light | 0.00 +- 0.00 | 0.32 +- 0.01 | 0.68 +- 0.01 | 1.00 +- 0.00 | 0.01 +- 0.01 | 0.56 +- 0.02 |
-| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.14 +- 0.00 | 0.82 +- 0.02 |
+| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.14 +- 0.01 | 0.82 +- 0.02 |
 | shadow | 0.37 +- 0.03 | 0.96 +- 0.01 | 0.95 +- 0.01 | 0.97 +- 0.01 | 0.09 +- 0.01 | 0.94 +- 0.01 |
-| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.05 +- 0.01 | 0.71 +- 0.05 |
-| noise | 0.83 +- 0.01 | 1.00 +- 0.00 | 0.88 +- 0.01 | 0.96 +- 0.01 | 0.00 +- 0.01 | 0.97 +- 0.01 |
+| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.04 +- 0.01 | 0.70 +- 0.05 |
+| noise | 0.83 +- 0.01 | 1.00 +- 0.00 | 0.88 +- 0.01 | 0.96 +- 0.01 | 0.00 +- 0.01 | 0.97 +- 0.02 |
 | cluttered background | 0.30 +- 0.01 | 0.36 +- 0.01 | 0.34 +- 0.00 | 0.67 +- 0.02 | 0.11 +- 0.02 | 1.00 +- 0.00 |
 
 ## Table 2: Speed (CPU, 640x480, mean of 5 timings)
 
 | method | ms_per_frame | ms_std | fps |
 |---|---|---|---|
-| Classical: 1 colour | 2.2 | 0.1 | 462.7 |
-| Classical: 6 colours | 5.2 | 0.4 | 191.3 |
-| Classical: 6 colours + tracking + drawing | 6.4 | 0.4 | 157.4 |
-| Classical: + Kalman tracking + drawing | 6.5 | 0.3 | 153.9 |
-| Classical: + enhancement | 16.2 | 0.3 | 61.8 |
-| Classical: improved (adaptive + clutter filter) | 9.1 | 0.2 | 109.7 |
-| YOLOv8n 640 (no colour) | 31.6 | 1.9 | 31.7 |
-| YOLOv8n 640 + K-Means | 32.5 | 1.9 | 30.8 |
-| YOLOv8n 320 + K-Means | 14.0 | 0.2 | 71.7 |
-| YOLOv8n 640 ONNX + K-Means | 39.7 | 1.0 | 25.2 |
-| YOLOv8n 640 + K-Means, every 2nd frame | 20.1 | 0.7 | 49.7 |
+| Classical: 1 colour | 2.1 | 0.0 | 476.5 |
+| Classical: 6 colours | 4.9 | 0.1 | 203.2 |
+| Classical: 6 colours + tracking + drawing | 6.6 | 0.1 | 152.2 |
+| Classical: + Kalman tracking + drawing | 6.8 | 0.0 | 147.3 |
+| Classical: + enhancement | 16.0 | 0.4 | 62.4 |
+| Classical: improved (adaptive + clutter filter) | 9.2 | 0.3 | 109.2 |
+| YOLOv8n 640 (no colour) | 30.8 | 1.0 | 32.5 |
+| YOLOv8n 640 + K-Means | 32.4 | 0.4 | 30.8 |
+| YOLOv8n 320 + K-Means | 15.0 | 0.4 | 66.5 |
+| YOLOv8n 640 ONNX + K-Means | 40.9 | 3.0 | 24.4 |
+| YOLOv8n 640 + K-Means, every 2nd frame | 21.7 | 0.9 | 46.1 |
 
 ## Table 3: Full accuracy details
 
@@ -50,7 +50,7 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | bright light | HSV threshold | 0.86 | 0.85 | 0.86 | 0.02 | 0.99 |
 | bright light | HSV + enhancement | 0.84 | 0.84 | 0.84 | 0.01 | 0.99 |
 | bright light | HSV improved | 0.86 | 0.86 | 0.86 | 0.01 | 0.99 |
-| bright light | YOLOv8n + K-Means | 0.75 | 0.08 | 0.14 | 0.00 | - |
+| bright light | YOLOv8n + K-Means | 0.74 | 0.07 | 0.14 | 0.01 | - |
 | bright light | YOLOv8n fine-tuned | 0.82 | 0.82 | 0.82 | 0.02 | 1.00 |
 | shadow | RGB threshold | 0.30 | 0.48 | 0.37 | 0.03 | 0.94 |
 | shadow | HSV threshold | 0.98 | 0.93 | 0.96 | 0.01 | 0.98 |
@@ -62,14 +62,14 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | colour cast | HSV threshold | 0.70 | 0.65 | 0.68 | 0.04 | 0.99 |
 | colour cast | HSV + enhancement | 0.95 | 0.96 | 0.96 | 0.01 | 1.00 |
 | colour cast | HSV improved | 0.69 | 0.58 | 0.63 | 0.02 | 1.00 |
-| colour cast | YOLOv8n + K-Means | 0.90 | 0.02 | 0.05 | 0.01 | - |
-| colour cast | YOLOv8n fine-tuned | 0.71 | 0.71 | 0.71 | 0.05 | 1.00 |
+| colour cast | YOLOv8n + K-Means | 0.86 | 0.02 | 0.04 | 0.01 | - |
+| colour cast | YOLOv8n fine-tuned | 0.70 | 0.70 | 0.70 | 0.05 | 1.00 |
 | noise | RGB threshold | 0.75 | 0.94 | 0.83 | 0.01 | 0.96 |
 | noise | HSV threshold | 1.00 | 1.00 | 1.00 | 0.00 | 0.96 |
 | noise | HSV + enhancement | 0.88 | 0.88 | 0.88 | 0.01 | 0.90 |
 | noise | HSV improved | 1.00 | 0.92 | 0.96 | 0.01 | 0.97 |
 | noise | YOLOv8n + K-Means | 0.33 | 0.00 | 0.00 | 0.01 | - |
-| noise | YOLOv8n fine-tuned | 0.97 | 0.97 | 0.97 | 0.01 | 1.00 |
+| noise | YOLOv8n fine-tuned | 0.97 | 0.97 | 0.97 | 0.02 | 1.00 |
 | cluttered background | RGB threshold | 0.19 | 0.73 | 0.30 | 0.01 | 0.61 |
 | cluttered background | HSV threshold | 0.23 | 0.81 | 0.36 | 0.01 | 0.69 |
 | cluttered background | HSV + enhancement | 0.21 | 0.81 | 0.34 | 0.00 | 0.66 |
@@ -96,24 +96,24 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | condition | HSV rules | CIELAB distance | objects |
 |---|---|---|---|
 | normal | 100 | 87 | 233 |
-| low light | 54 | 93 | 233 |
-| bright light | 80 | 59 | 233 |
+| low light | 57 | 94 | 233 |
+| bright light | 81 | 59 | 233 |
 | shadow | 93 | 90 | 233 |
-| colour cast | 75 | 80 | 233 |
-| noise | 97 | 86 | 233 |
+| colour cast | 74 | 81 | 233 |
+| noise | 98 | 87 | 233 |
 | cluttered background | 100 | 91 | 222 |
 
 ## Table 6: Tracking on synthetic videos with occlusion
 
 | method | MOTA | ID switches | missed | false positives | ground-truth objects | fps |
 |---|---|---|---|---|---|---|
-| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 239.66 |
-| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 246.29 |
-| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 473.00 |
-| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 658.26 |
-| YOLOv8n fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 3150 | 46.42 |
-| YOLOv8n fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 3150 | 48.48 |
-| YOLOv8n fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 3150 | 95.28 |
+| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 237.89 |
+| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 261.03 |
+| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 466.86 |
+| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 707.78 |
+| YOLOv8n fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 3150 | 39.17 |
+| YOLOv8n fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 3150 | 40.90 |
+| YOLOv8n fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 3150 | 80.82 |
 
 ## Table 7: Hand-labelled real photos (IoU >= 0.5 and correct colour)
 
@@ -152,8 +152,8 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | noise | HSV threshold | 19 | 58 | 100 |
 | noise | HSV + enhancement | 12 | 58 | 100 |
 | noise | HSV adaptive | 28 | 57 | 100 |
-| noise | YOLOv8n + K-Means | 8 | 62 | 80 |
-| noise | YOLOv8n + K-Means (LAB naming) | 8 | 62 | 40 |
+| noise | YOLOv8n + K-Means | 8 | 62 | 60 |
+| noise | YOLOv8n + K-Means (LAB naming) | 8 | 62 | 60 |
 
 ## Table 9: Noise robustness - F1 with each filter applied before detection
 
@@ -204,17 +204,16 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 
 | pipeline | stage | ms |
 |---|---|---|
-| Classical (6 colours) | Blur + HSV conversion | 1.19 |
-| Classical (6 colours) | Thresholding | 1.72 |
-| Classical (6 colours) | Morphology | 2.11 |
-| Classical (6 colours) | Contours + shape | 0.47 |
-| Classical (6 colours) | Clutter filter | 0.00 |
-| Classical improved | Blur + HSV conversion | 2.48 |
-| Classical improved | Thresholding | 1.81 |
-| Classical improved | Morphology | 2.19 |
-| Classical improved | Contours + shape | 0.50 |
-| Classical improved | Clutter filter | 2.59 |
-| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 1.01 |
-| YOLOv8n 640 + K-Means | Network (inference) | 35.55 |
-| YOLOv8n 640 + K-Means | Post-processing (NMS) | 0.64 |
-| YOLOv8n 640 + K-Means | K-Means colour | 0.56 |
+| Classical (6 colours) | Blur + HSV conversion | 1.30 |
+| Classical (6 colours) | Thresholding | 1.74 |
+| Classical (6 colours) | Morphology | 2.12 |
+| Classical (6 colours) | Contours + shape | 0.45 |
+| Classical improved | Blur + HSV conversion | 2.49 |
+| Classical improved | Thresholding | 1.73 |
+| Classical improved | Morphology | 2.13 |
+| Classical improved | Contours + shape | 0.47 |
+| Classical improved | Clutter filter | 2.53 |
+| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 0.86 |
+| YOLOv8n 640 + K-Means | Network (inference) | 28.53 |
+| YOLOv8n 640 + K-Means | Post-processing (NMS) | 0.58 |
+| YOLOv8n 640 + K-Means | K-Means colour | 0.97 |

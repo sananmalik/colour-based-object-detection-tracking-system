@@ -69,8 +69,8 @@ All tables are copied from `outputs/part3/results_table.md` (full run, our CPU l
 | low light | 0.00 ± 0.00 | 0.32 ± 0.01 | 0.68 ± 0.01 | **1.00** ± 0.00 | 0.01 ± 0.01 | 0.56 ± 0.02 |
 | bright light | 0.00 ± 0.00 | **0.86** ± 0.02 | 0.84 ± 0.01 | **0.86** ± 0.01 | 0.14 ± 0.00 | 0.82 ± 0.02 |
 | shadow | 0.37 ± 0.03 | 0.96 ± 0.01 | 0.95 ± 0.01 | **0.97** ± 0.01 | 0.09 ± 0.01 | 0.94 ± 0.01 |
-| colour cast | 0.60 ± 0.03 | 0.68 ± 0.04 | **0.96** ± 0.01 | 0.63 ± 0.02 | 0.05 ± 0.01 | 0.71 ± 0.05 |
-| noise | 0.83 ± 0.01 | **1.00** ± 0.00 | 0.88 ± 0.01 | 0.96 ± 0.01 | 0.00 ± 0.01 | 0.97 ± 0.01 |
+| colour cast | 0.60 ± 0.03 | 0.68 ± 0.04 | **0.96** ± 0.01 | 0.63 ± 0.02 | 0.04 ± 0.01 | 0.70 ± 0.05 |
+| noise | 0.83 ± 0.01 | **1.00** ± 0.00 | 0.88 ± 0.01 | 0.96 ± 0.01 | 0.00 ± 0.01 | 0.97 ± 0.02 |
 | cluttered background | 0.30 ± 0.01 | 0.36 ± 0.01 | 0.34 ± 0.00 | 0.67 ± 0.02 | 0.11 ± 0.02 | **1.00** ± 0.00 |
 
 The standard deviations are 0.00–0.05, so differences larger than about 0.05 are real and not chance.
@@ -84,7 +84,7 @@ For every object found at the right place (IoU ≥ 0.5), the matrix shows which 
 | HSV threshold | orange → yellow (81), yellow → orange (49), orange → red (27) |
 | HSV improved | orange → yellow (81), orange → red (27), yellow → orange (14) |
 | HSV + enhancement | orange → yellow (87), orange → red (43) |
-| YOLOv8n fine-tuned (K-Means + HSV names) | orange → brown (144), purple → pink (115), purple → black (94), orange → yellow (83) |
+| YOLOv8n fine-tuned (K-Means + HSV names) | orange → brown (138), purple → pink (116), purple → black (93), orange → yellow (81) |
 
 Orange is the narrowest hue band (10–21), so it is confused most. Bright light clips at 255 and moves orange's hue from about 14 to 28 (yellow). In RGB, red and orange are close neighbours, so the ± 60 box of one catches the other. The fine-tuned YOLO model finds many more objects in dark and warm scenes, so its K-Means colour is named from dark or tinted pixels; this is where "brown", "pink" and "black" come from, and why CIELAB naming was added.
 
@@ -112,27 +112,27 @@ We remove or add one step at a time from the HSV pipeline:
 | Condition | HSV rules | CIELAB distance |
 |---|---|---|
 | normal | **100** | 87 |
-| low light | 54 | **93** |
-| bright light | **80** | 59 |
+| low light | 57 | **94** |
+| bright light | **81** | 59 |
 | shadow | **93** | 90 |
-| colour cast | 75 | **80** |
-| noise | **97** | 86 |
+| colour cast | 74 | **81** |
+| noise | **98** | 87 |
 | cluttered background | **100** | 91 |
 
-CIELAB naming (nearest colour prototype, with brightness given low weight and dark colours re-scaled) is much better in **low light** (54 % → 93 %), where the hue of dark pixels becomes unreliable. On the other conditions it is now **worse** than the HSV rules: with the colour variation, a less saturated orange or purple is often closer to the "brown" or "pink" prototype than to its own. The HSV rules only look at hue, so a paler colour keeps its name. CIELAB naming is therefore best used for dark scenes, and its prototypes would need tuning on real data.
+CIELAB naming (nearest colour prototype, with brightness given low weight and dark colours re-scaled) is much better in **low light** (57 % → 94 %), where the hue of dark pixels becomes unreliable. On the other conditions it is now **worse** than the HSV rules: with the colour variation, a less saturated orange or purple is often closer to the "brown" or "pink" prototype than to its own. The HSV rules only look at hue, so a paler colour keeps its name. CIELAB naming is therefore best used for dark scenes, and its prototypes would need tuning on real data.
 
 ### Table 5: Tracking on synthetic videos with an occluder (`23_tracking.png`)
 5 videos × 120 frames, 6 balls each, and a grey bar that hides balls as they pass behind it. Metrics are the CLEAR-MOT metrics: **MOTA = 1 − (missed + false positives + ID switches) / ground-truth objects**.
 
 | Method | MOTA | ID switches | missed | false pos. | FPS |
 |---|---|---|---|---|---|
-| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 240 |
-| **Kalman tracker** | 0.87 | **13** | 136 | 251 | 246 |
-| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | **473** |
-| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 658 |
-| YOLO fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 46 |
-| YOLO fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 48 |
-| YOLO fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 95 |
+| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 238 |
+| **Kalman tracker** | 0.87 | **13** | 136 | 251 | 261 |
+| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 467 |
+| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | **708** |
+| YOLO fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 39 |
+| YOLO fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 41 |
+| YOLO fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 81 |
 
 - The **Kalman filter less than halves the identity switches** (30 → 13). MOTA is the same because both use the same detections, and misses and false positives dominate MOTA.
 - **Detecting every 2nd frame** almost doubles the speed for a loss of 0.02 MOTA.
@@ -142,17 +142,17 @@ CIELAB naming (nearest colour prototype, with brightness given low weight and da
 
 | Method | ms / frame | FPS |
 |---|---|---|
-| Classical: 1 colour | 2.2 | 463 |
-| Classical: 6 colours | 5.2 | 191 |
-| Classical: 6 colours + Kalman tracking + drawing | 6.5 | 154 |
-| Classical improved (adaptive + clutter filter) | 9.1 | 110 |
-| Classical + enhancement | 16.2 | 62 |
-| YOLOv8n 320 + K-Means | 14.0 | 72 |
-| YOLOv8n 640 + K-Means | 32.5 | 31 |
-| YOLOv8n 640 ONNX Runtime + K-Means | 39.7 | 25 |
-| YOLOv8n 640 + K-Means, every 2nd frame | 20.1 | 50 |
+| Classical: 1 colour | 2.1 | 477 |
+| Classical: 6 colours | 4.9 | 203 |
+| Classical: 6 colours + Kalman tracking + drawing | 6.8 | 147 |
+| Classical improved (adaptive + clutter filter) | 9.2 | 109 |
+| Classical + enhancement | 16.0 | 62 |
+| YOLOv8n 320 + K-Means | 15.0 | 67 |
+| YOLOv8n 640 + K-Means | 32.4 | 31 |
+| YOLOv8n 640 ONNX Runtime + K-Means | 40.9 | 24 |
+| YOLOv8n 640 + K-Means, every 2nd frame | 21.7 | 46 |
 
-**ONNX Runtime was slower than PyTorch on our CPU** (39.7 against 32.5 ms). Recent PyTorch builds are already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input, while PyTorch pads only to 640×480. ONNX may still help on other CPUs or with OpenVINO, so the option stays in the app. Running YOLO every 2nd frame is the speed-up that actually works here.
+**ONNX Runtime was slower than PyTorch on our CPU** (40.9 against 32.4 ms). Recent PyTorch builds are already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input, while PyTorch pads only to 640×480. ONNX may still help on other CPUs or with OpenVINO, so the option stays in the app. Running YOLO every 2nd frame is the speed-up that actually works here.
 
 ### Table 7: Hand-labelled real photo
 `fruits.jpg` was labelled by hand with `annotate.py` (7 objects).
@@ -178,7 +178,7 @@ Each method's result on the normal photo is its reference; we measure how much o
 | bright light | 42 % / 100 % | 67 % / 88 % | 68 % / 100 % | **100 %** / 38 % | **100 %** / 38 % |
 | shadow | 89 % / 100 % | 92 % / 100 % | **93 %** / 100 % | 88 % / 100 % | 88 % / 71 % |
 | colour cast | 21 % / 100 % | **92 %** / 100 % | 14 % / 75 % | 88 % / 71 % | 88 % / 71 % |
-| noise | 58 % / 100 % | 58 % / 100 % | 57 % / 100 % | **62 %** / 80 % | **62 %** / 40 % |
+| noise | 58 % / 100 % | 58 % / 100 % | 57 % / 100 % | **62 %** / 60 % | **62 %** / 60 % |
 
 ### Table 9: Noise robustness, which filter to use before detection (`25_noise_filters.png`)
 20 scenes per noise level. The detector's own 5×5 blur is switched **off**, so the filter applied before detection is the only smoothing.
@@ -195,7 +195,7 @@ Each method's result on the normal photo is its reference; we measure how much o
 | Salt-and-pepper, 60 % | 0.00 | 0.47 | **1.00** | 0.00 |
 
 - **The median filter is the safest choice**: it keeps F1 ≥ 0.99 for every noise type and level. On salt-and-pepper noise its PSNR is far higher (30.3 dB against 15.9 dB for Gaussian at 40 %; Table 10 in `results_table.md`).
-- **Gaussian blur is enough for Gaussian noise** and is the fastest filter (about 0.3 ms against 1.3 ms for median).
+- **Gaussian blur is enough for Gaussian noise** and is the fastest filter (about 1.0 ms against 1.4 ms for median).
 - **The bilateral filter fails on strong noise.** It only averages pixels of *similar* colour, so a noise pixel that is very different from its neighbours is kept. On salt-and-pepper noise it changes almost nothing (F1 = 0.00 at 40 %). It also takes about 5 ms per image.
 - **Weak salt-and-pepper noise (5 %) does no harm even without a filter**: black and white pixels have low saturation, so they fail the `S_min` threshold, and morphological opening removes what is left.
 
@@ -220,19 +220,19 @@ Mean of 20 scenes of 640×480 pixels.
 
 | Pipeline | Stage | ms |
 |---|---|---|
-| Classical (6 colours) | Blur + HSV conversion | 1.19 |
-| | Thresholding (6 colours) | 1.72 |
-| | Morphology (6 masks) | **2.11** |
-| | Contours + shape | 0.47 |
-| Classical improved | + adaptive thresholds (in "Blur + HSV") | 2.48 |
-| | + clutter filter | 2.59 |
-| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 1.01 |
-| | **Network (inference)** | **35.55** |
-| | Post-processing (NMS) | 0.64 |
-| | K-Means colour | 0.56 |
+| Classical (6 colours) | Blur + HSV conversion | 1.30 |
+| | Thresholding (6 colours) | 1.74 |
+| | Morphology (6 masks) | **2.12** |
+| | Contours + shape | 0.45 |
+| Classical improved | + adaptive thresholds (in "Blur + HSV") | 2.49 |
+| | + clutter filter | 2.53 |
+| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 0.86 |
+| | **Network (inference)** | **28.53** |
+| | Post-processing (NMS) | 0.58 |
+| | K-Means colour | 0.97 |
 
 - In the classical pipeline, **morphology is the slowest stage** because it runs on one mask per colour. Detecting fewer colours makes it proportionally faster.
-- In YOLO, **the network takes over 90 % of the time**. Our K-Means colour step adds only about 0.6 ms, so naming the colour is almost free; the only real speed-ups are a smaller input size or running the network on fewer frames.
+- In YOLO, **the network takes over 90 % of the time**. Our K-Means colour step (NumPy, k-means++ with 3 attempts) adds only about 1 ms, so naming the colour is almost free; the only real speed-ups are a smaller input size or running the network on fewer frames.
 
 ## 3. Discussion: what the results show
 
@@ -244,9 +244,9 @@ Mean of 20 scenes of 640×480 pixels.
 
 4. **Enhancement (Gray-World + CLAHE) is still the best fix for colour casts** (0.68 → 0.96), but it amplifies noise. The ablation shows the steps interact, so a real system should choose them per scene (for example, enhance only when the mean V is low or the channel means are unbalanced).
 
-5. **CIELAB colour naming beats HSV rules in low light (54 % → 93 %)** on synthetic objects, but it is worse in most other conditions, because paler colours land nearer the wrong prototype. On the three real photos it did **not** help: the K-Means cluster of a real object mixes object and background pixels, and a perceptual distance does not fix a wrong cluster. This is an honest negative result.
+5. **CIELAB colour naming beats HSV rules in low light (57 % → 94 %)** on synthetic objects, but it is worse in most other conditions, because paler colours land nearer the wrong prototype. On the three real photos it did **not** help: the K-Means cluster of a real object mixes object and background pixels, and a perceptual distance does not fix a wrong cluster. This is an honest negative result.
 
-6. **Fine-tuning YOLO changes it from useless to the best method on our shapes**: F1 0.11 → 1.00 on normal scenes and 1.00 on cluttered backgrounds, where colour methods fail, because it has learned what the objects look like. It is weaker in low light (0.56) and colour cast (0.71), which was not in its training data. Because it was trained on the same kind of synthetic images, these numbers are optimistic; on real objects it would need real training photos.
+6. **Fine-tuning YOLO changes it from useless to the best method on our shapes**: F1 0.11 → 1.00 on normal scenes and 1.00 on cluttered backgrounds, where colour methods fail, because it has learned what the objects look like. It is weaker in low light (0.56) and colour cast (0.70), which was not in its training data. Because it was trained on the same kind of synthetic images, these numbers are optimistic; on real objects it would need real training photos.
 
 7. **The Kalman filter keeps identities better** (13 against 30 ID switches) at the same speed, and frame skipping with Kalman prediction nearly doubles the frame rate.
 
@@ -254,13 +254,13 @@ Mean of 20 scenes of 640×480 pixels.
 
 9. **Counting depends on tracking quality.** A counter is only as good as the track IDs: the Kalman tracker counts 3 times more crossings than the centroid tracker when the line is near the occluding bar.
 
-10. **Speed:** the classical pipeline is about **6× faster** than YOLOv8n at 640 px (191 against 31 FPS). YOLO at 320 px or every 2nd frame reaches 50–72 FPS on a laptop CPU.
+10. **Speed:** the classical pipeline is about **6× faster** than YOLOv8n at 640 px (203 against 31 FPS). YOLO at 320 px or every 2nd frame reaches 46–67 FPS on a laptop CPU.
 
 ### Summary
 
 | Criterion | Better method |
 |---|---|
-| Speed | Classical (≈190 FPS against ≈31) |
+| Speed | Classical (≈200 FPS against ≈31) |
 | Known colours, plain background | Classical or fine-tuned YOLO (F1 = 1.00) |
 | Low light | HSV with adaptive thresholds |
 | Colour cast | HSV + enhancement |
