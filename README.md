@@ -9,7 +9,7 @@
 
 **Course:** Digital Image Processing · **Class:** CS 5A · **Instructor:** Sir Sehryar Ahmad Khan
 
-**Team:** Naveed Ahmed, Muhammad Zeeshan, Sanan Malik
+**Team:** Naveed Ahmed, M Zeeshan, Sanan Malik
 
 This project detects, labels, counts and tracks objects by their **colour** in two ways and compares them:
 
