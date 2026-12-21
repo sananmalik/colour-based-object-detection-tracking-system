@@ -41,19 +41,22 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 
 | Method | FPS |
 |---|---|
-| Classical, 6 colours | ≈195 |
+| Classical, 6 colours | ≈190 |
 | Classical, 6 colours + Kalman tracking | ≈155 |
-| Classical improved (adaptive + clutter filter) | ≈115 |
-| YOLOv8n at 320 px | ≈74 |
+| Classical improved (adaptive + clutter filter) | ≈110 |
+| YOLOv8n at 320 px | ≈72 |
 | YOLOv8n at 640 px, every 2nd frame | ≈50 |
-| YOLOv8n at 640 px | ≈32 |
-| YOLOv8n at 640 px, ONNX Runtime | ≈27 (slower here) |
+| YOLOv8n at 640 px | ≈31 |
+| YOLOv8n at 640 px, ONNX Runtime | ≈25 (slower here) |
 
 **Main findings:**
 - **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
 - **Each improvement fixes one condition:** adaptive thresholds fix low light, the clutter filter doubles F1 on clutter, enhancement fixes colour casts. The ablation study shows that combining all of them is not best everywhere.
 - **Fine-tuning turns YOLO from useless on our shapes (0.11) into the best method on cluttered scenes (1.00)**, but it misses partly hidden objects.
 - **ONNX Runtime was not faster than PyTorch on our CPU**; skipping frames was.
+- **Before detection, a median filter is the safest choice against noise** (F1 ≥ 0.99 for Gaussian noise up to σ = 60 and salt-and-pepper noise up to 60 %). The bilateral filter fails on strong noise.
+- **The line-crossing counter needs a good tracker:** near the occluding bar the Kalman tracker counts 21 of 28 crossings, the centroid tracker only 7.
+- **In YOLO, the network takes over 90 % of the time;** our K-Means colour step adds only about 0.6 ms.
 - **Only one real photo is hand-labelled so far**, so the real-photo accuracy numbers are only indicative.
 
 These numbers come from our test machine. Accuracy numbers are deterministic, but FPS depends on your computer.

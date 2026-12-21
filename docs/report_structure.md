@@ -18,7 +18,7 @@ Cover four things, in this order:
    - Adaptive thresholds raise low-light F1 from 0.32 to 1.00; Gray-World + CLAHE raise colour-cast F1 from 0.68 to 0.96.
    - The clutter filter roughly doubles F1 on cluttered backgrounds (0.36 → 0.67); fine-tuned YOLO reaches 1.00 there.
    - The Kalman tracker halves identity switches (30 → 13).
-   - Classical runs at about 195 FPS against about 32 FPS for YOLOv8n on a CPU.
+   - Classical runs at about 190 FPS against about 31 FPS for YOLOv8n on a CPU.
 4. **Conclusion:** the two are complementary, so a hybrid is recommended.
 
 **Keywords:** colour image processing, HSV, morphological operations, object tracking, YOLOv8, K-Means.

@@ -1,0 +1,32 @@
+method,true,predicted,count
+HSV threshold,green,green,2
+HSV threshold,orange,orange,1
+HSV threshold,yellow,yellow,1
+HSV threshold,orange,missed,1
+HSV threshold,yellow,missed,1
+HSV threshold,purple,missed,1
+HSV + enhancement,green,green,1
+HSV + enhancement,orange,orange,1
+HSV + enhancement,orange,missed,1
+HSV + enhancement,yellow,missed,2
+HSV + enhancement,green,missed,1
+HSV + enhancement,purple,missed,1
+HSV adaptive,green,green,1
+HSV adaptive,orange,orange,1
+HSV adaptive,yellow,yellow,1
+HSV adaptive,orange,missed,1
+HSV adaptive,yellow,missed,1
+HSV adaptive,green,missed,1
+HSV adaptive,purple,missed,1
+YOLOv8n + K-Means,yellow,yellow,1
+YOLOv8n + K-Means,orange,orange,1
+YOLOv8n + K-Means,orange,missed,1
+YOLOv8n + K-Means,yellow,missed,1
+YOLOv8n + K-Means,green,missed,2
+YOLOv8n + K-Means,purple,missed,1
+YOLOv8n + K-Means (LAB naming),yellow,yellow,1
+YOLOv8n + K-Means (LAB naming),orange,brown,1
+YOLOv8n + K-Means (LAB naming),orange,missed,1
+YOLOv8n + K-Means (LAB naming),yellow,missed,1
+YOLOv8n + K-Means (LAB naming),green,missed,2
+YOLOv8n + K-Means (LAB naming),purple,missed,1

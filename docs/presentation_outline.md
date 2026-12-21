@@ -54,7 +54,7 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
   - Adaptive thresholds: low light 0.32 → 1.00; clutter filter: 0.36 → 0.67
   - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.11)
   - Kalman tracker: 13 ID switches vs 30
-  - Classical ≈195 FPS vs YOLO ≈32 FPS (ONNX was not faster)
+  - Classical ≈190 FPS vs YOLO ≈31 FPS (ONNX was not faster)
 
 ### Slide 9: GUI demo (Part 4)
 - Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video

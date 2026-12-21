@@ -18,17 +18,17 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 
 | method | ms_per_frame | ms_std | fps |
 |---|---|---|---|
-| Classical: 1 colour | 2.1 | 0.0 | 478.5 |
-| Classical: 6 colours | 5.1 | 0.0 | 196.8 |
-| Classical: 6 colours + tracking + drawing | 6.2 | 0.0 | 161.0 |
-| Classical: + Kalman tracking + drawing | 6.4 | 0.0 | 155.8 |
-| Classical: + enhancement | 15.1 | 0.4 | 66.4 |
-| Classical: improved (adaptive + clutter filter) | 8.6 | 0.4 | 116.3 |
-| YOLOv8n 640 (no colour) | 28.8 | 1.4 | 34.7 |
-| YOLOv8n 640 + K-Means | 31.1 | 0.9 | 32.1 |
-| YOLOv8n 320 + K-Means | 13.5 | 0.6 | 73.8 |
-| YOLOv8n 640 ONNX + K-Means | 36.7 | 0.9 | 27.2 |
-| YOLOv8n 640 + K-Means, every 2nd frame | 20.1 | 0.9 | 49.8 |
+| Classical: 1 colour | 2.2 | 0.1 | 462.7 |
+| Classical: 6 colours | 5.2 | 0.4 | 191.3 |
+| Classical: 6 colours + tracking + drawing | 6.4 | 0.4 | 157.4 |
+| Classical: + Kalman tracking + drawing | 6.5 | 0.3 | 153.9 |
+| Classical: + enhancement | 16.2 | 0.3 | 61.8 |
+| Classical: improved (adaptive + clutter filter) | 9.1 | 0.2 | 109.7 |
+| YOLOv8n 640 (no colour) | 31.6 | 1.9 | 31.7 |
+| YOLOv8n 640 + K-Means | 32.5 | 1.9 | 30.8 |
+| YOLOv8n 320 + K-Means | 14.0 | 0.2 | 71.7 |
+| YOLOv8n 640 ONNX + K-Means | 39.7 | 1.0 | 25.2 |
+| YOLOv8n 640 + K-Means, every 2nd frame | 20.1 | 0.7 | 49.7 |
 
 ## Table 3: Full accuracy details
 
@@ -107,23 +107,23 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 
 | method | MOTA | ID switches | missed | false positives | ground-truth objects | fps |
 |---|---|---|---|---|---|---|
-| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 262.29 |
-| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 254.76 |
-| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 479.16 |
-| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 717.75 |
-| YOLOv8n fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 3150 | 49.02 |
-| YOLOv8n fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 3150 | 54.13 |
-| YOLOv8n fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 3150 | 105.09 |
+| Centroid tracker (original) | 0.87 | 30 | 136 | 251 | 3150 | 239.66 |
+| Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 246.29 |
+| Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 473.00 |
+| Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 658.26 |
+| YOLOv8n fine-tuned + ByteTrack | 0.66 | 32 | 1029 | 6 | 3150 | 46.42 |
+| YOLOv8n fine-tuned + Kalman | 0.68 | 35 | 967 | 6 | 3150 | 48.48 |
+| YOLOv8n fine-tuned + Kalman, every 2nd | 0.70 | 27 | 860 | 59 | 3150 | 95.28 |
 
 ## Table 7: Hand-labelled real photos (IoU >= 0.5 and correct colour)
 
-| method | photos | objects | precision | recall | f1 | found_ignoring_colour |
-|---|---|---|---|---|---|---|
-| HSV threshold | 1 | 7 | 0.67 | 0.57 | 0.62 | 0.57 |
-| HSV + enhancement | 1 | 7 | 0.29 | 0.29 | 0.29 | 0.29 |
-| HSV adaptive | 1 | 7 | 0.43 | 0.43 | 0.43 | 0.43 |
-| YOLOv8n + K-Means | 1 | 7 | 1.00 | 0.29 | 0.44 | 0.29 |
-| YOLOv8n + K-Means (LAB naming) | 1 | 7 | 0.50 | 0.14 | 0.22 | 0.29 |
+| method | photos | objects | precision | recall | f1 | found_ignoring_colour | mean_iou |
+|---|---|---|---|---|---|---|---|
+| HSV threshold | 1 | 7 | 0.67 | 0.57 | 0.62 | 0.57 | 0.73 |
+| HSV + enhancement | 1 | 7 | 0.29 | 0.29 | 0.29 | 0.29 | 0.80 |
+| HSV adaptive | 1 | 7 | 0.43 | 0.43 | 0.43 | 0.43 | 0.71 |
+| YOLOv8n + K-Means | 1 | 7 | 1.00 | 0.29 | 0.44 | 0.29 | 0.95 |
+| YOLOv8n + K-Means (LAB naming) | 1 | 7 | 0.50 | 0.14 | 0.22 | 0.29 | 0.95 |
 
 ## Table 8: Robustness on real photos (bus.jpg, zidane.jpg, fruits.jpg)
 
@@ -154,3 +154,67 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | noise | HSV adaptive | 28 | 57 | 100 |
 | noise | YOLOv8n + K-Means | 8 | 62 | 80 |
 | noise | YOLOv8n + K-Means (LAB naming) | 8 | 62 | 40 |
+
+## Table 9: Noise robustness - F1 with each filter applied before detection
+
+| noise | level | No filter | Gaussian 5x5 | Median 5x5 | Bilateral (d = 9) |
+|---|---|---|---|---|---|
+| Gaussian noise | 10.00 | 0.96 | 1.00 | 1.00 | 1.00 |
+| Gaussian noise | 25.00 | 0.74 | 1.00 | 1.00 | 1.00 |
+| Gaussian noise | 40.00 | 0.34 | 1.00 | 1.00 | 0.93 |
+| Gaussian noise | 60.00 | 0.02 | 0.98 | 0.99 | 0.48 |
+| Salt-and-pepper noise | 0.05 | 1.00 | 1.00 | 1.00 | 1.00 |
+| Salt-and-pepper noise | 0.20 | 0.25 | 1.00 | 1.00 | 0.25 |
+| Salt-and-pepper noise | 0.40 | 0.00 | 1.00 | 1.00 | 0.00 |
+| Salt-and-pepper noise | 0.60 | 0.00 | 0.47 | 1.00 | 0.00 |
+
+## Table 10: PSNR of the filtered image against the clean image (dB)
+
+| noise | level | No filter | Gaussian 5x5 | Median 5x5 | Bilateral (d = 9) |
+|---|---|---|---|---|---|
+| Gaussian noise | 10.0 | 28.1 | 34.1 | 38.2 | 43.9 |
+| Gaussian noise | 25.0 | 20.5 | 30.1 | 31.4 | 32.1 |
+| Gaussian noise | 40.0 | 17.0 | 27.0 | 27.5 | 24.3 |
+| Gaussian noise | 60.0 | 14.2 | 23.7 | 24.3 | 18.3 |
+| Salt-and-pepper noise | 0.1 | 17.6 | 27.3 | 41.8 | 17.7 |
+| Salt-and-pepper noise | 0.2 | 11.5 | 20.3 | 35.6 | 11.7 |
+| Salt-and-pepper noise | 0.4 | 8.5 | 15.9 | 30.3 | 8.6 |
+| Salt-and-pepper noise | 0.6 | 6.8 | 13.1 | 18.6 | 6.8 |
+
+## Table 11: Line-crossing counter on the tracking videos
+
+| method | line position | true crossings | counted | absolute error | error % |
+|---|---|---|---|---|---|
+| Centroid tracker (original) | 25 % | 25 | 22 | 3 | 12 |
+| Centroid tracker (original) | 50 % | 28 | 7 | 21 | 75 |
+| Kalman tracker | 25 % | 25 | 22 | 3 | 12 |
+| Kalman tracker | 50 % | 28 | 21 | 7 | 25 |
+| Kalman, detect every 2nd frame | 25 % | 25 | 23 | 4 | 16 |
+| Kalman, detect every 2nd frame | 50 % | 28 | 21 | 7 | 25 |
+| Kalman, detect every 3rd frame | 25 % | 25 | 23 | 4 | 16 |
+| Kalman, detect every 3rd frame | 50 % | 28 | 18 | 10 | 36 |
+| YOLOv8n fine-tuned + ByteTrack | 25 % | 25 | 19 | 6 | 24 |
+| YOLOv8n fine-tuned + ByteTrack | 50 % | 28 | 6 | 22 | 79 |
+| YOLOv8n fine-tuned + Kalman | 25 % | 25 | 20 | 5 | 20 |
+| YOLOv8n fine-tuned + Kalman | 50 % | 28 | 5 | 23 | 82 |
+| YOLOv8n fine-tuned + Kalman, every 2nd | 25 % | 25 | 21 | 4 | 16 |
+| YOLOv8n fine-tuned + Kalman, every 2nd | 50 % | 28 | 14 | 14 | 50 |
+
+## Table 12: Time per pipeline stage (ms per 640x480 image)
+
+| pipeline | stage | ms |
+|---|---|---|
+| Classical (6 colours) | Blur + HSV conversion | 1.19 |
+| Classical (6 colours) | Thresholding | 1.72 |
+| Classical (6 colours) | Morphology | 2.11 |
+| Classical (6 colours) | Contours + shape | 0.47 |
+| Classical (6 colours) | Clutter filter | 0.00 |
+| Classical improved | Blur + HSV conversion | 2.48 |
+| Classical improved | Thresholding | 1.81 |
+| Classical improved | Morphology | 2.19 |
+| Classical improved | Contours + shape | 0.50 |
+| Classical improved | Clutter filter | 2.59 |
+| YOLOv8n 640 + K-Means | Pre-processing (resize, normalise) | 1.01 |
+| YOLOv8n 640 + K-Means | Network (inference) | 35.55 |
+| YOLOv8n 640 + K-Means | Post-processing (NMS) | 0.64 |
+| YOLOv8n 640 + K-Means | K-Means colour | 0.56 |
