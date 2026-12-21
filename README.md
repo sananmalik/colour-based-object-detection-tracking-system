@@ -2,7 +2,7 @@
 ### using Classical Digital Image Processing and Deep Learning
 
 **Course:** Digital Image Processing · **Class:** CS 5A · **Instructor:** [Instructor's name]
-**Team:** [Member 1], [Member 2], [Member 3]
+**Team:** Naveed Ahmed, Muhammad Zeeshan, Sanan Malik
 
 This project detects, labels, counts and tracks objects by their **colour** in two ways and compares them:
 

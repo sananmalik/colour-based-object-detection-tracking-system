@@ -36,7 +36,7 @@ from utils import (DRAW_COLOURS, OUTPUT_DIR, SAMPLE_DIR, FPSCounter, bgr_to_rgb,
 # ---------------------------------------------------------------------------
 PROJECT_TITLE = "Smart Colour-Based Object Detection & Tracking System"
 SUBTITLE = "using Classical Digital Image Processing and Deep Learning"
-TEAM = ["[Member 1]", "[Member 2]", "[Member 3]"]
+TEAM = ["Naveed Ahmed", "Muhammad Zeeshan", "Sanan Malik"]
 CLASS_NAME = "CS 5A"
 INSTRUCTOR = "[Instructor's name]"
 COURSE = "Digital Image Processing"
