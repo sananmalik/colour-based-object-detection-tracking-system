@@ -1,7 +1,14 @@
 # Smart Colour-Based Object Detection & Tracking System
 ### using Classical Digital Image Processing and Deep Learning
 
+[![CI](https://github.com/sananmalik/colour-based-object-detection-tracking-system/actions/workflows/ci.yml/badge.svg)](https://github.com/sananmalik/colour-based-object-detection-tracking-system/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![OpenCV](https://img.shields.io/badge/OpenCV-4.x-green)
+![YOLOv8](https://img.shields.io/badge/YOLOv8n-Ultralytics-purple)
+![CPU only](https://img.shields.io/badge/GPU-not%20needed-lightgrey)
+
 **Course:** Digital Image Processing · **Class:** CS 5A · **Instructor:** Sir Sehryar Ahmad Khan
+
 **Team:** Naveed Ahmed, Muhammad Zeeshan, Sanan Malik
 
 This project detects, labels, counts and tracks objects by their **colour** in two ways and compares them:
@@ -12,6 +19,72 @@ This project detects, labels, counts and tracks objects by their **colour** in t
 A Part 1 module demonstrates the colour image processing syllabus: colour spaces, histograms, equalization, enhancement, filtering and pseudo-colouring. It includes operations **implemented from scratch** and compared with OpenCV. Everything runs on a **normal laptop CPU** (no GPU needed) and can be used through a **Streamlit GUI**.
 
 ![GUI: colour detection page](docs/screenshots/gui_colour_detection.png)
+
+## Contents
+- [Highlights](#highlights)
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
+- [Key results](#key-results)
+- [The five most advanced parts](#the-five-most-advanced-parts)
+- [Screenshots](#screenshots)
+- [Project structure](#project-structure)
+- [Setup](#setup)
+- [How to run](#how-to-run)
+- [Concepts covered](#concepts-covered)
+- [Documentation and viva preparation](#documentation-and-viva-preparation)
+- [Limitations](#limitations)
+- [Acknowledgements](#acknowledgements)
+
+---
+
+## Highlights
+- **Two complete pipelines, one comparison:** classical HSV detection and YOLOv8n + K-Means, tested on the same scenes in 7 lighting and background conditions.
+- **Measured, not claimed:** F1 over 3 independent runs, confusion matrices, an ablation study, tracking MOTA and ID switches, speed per stage, and real-photo IoU.
+- **Beyond the syllabus:** a Kalman tracker with Hungarian assignment, adaptive thresholds (Otsu + percentile), a noise-aware clutter filter, K-Means in CIELAB, and a fine-tuned YOLO.
+- **From-scratch NumPy code**, checked against OpenCV by automated tests: grayscale, HSV, histogram equalization, pseudo-colour and K-Means.
+- **Fast on a CPU:** about 200 FPS for the classical detector and about 31 FPS for YOLOv8n at 640 px.
+- **Usable:** a Streamlit GUI with webcam and video tracking, a line-crossing counter, CSV and MP4 downloads, and clear error messages.
+- **Engineered:** one settings file (`config.py`), logging, type hints and docstrings, 105 pytest tests and GitHub Actions CI.
+
+---
+
+## Quick start
+```bash
+pip install -r requirements.txt
+```
+```bash
+streamlit run app.py
+```
+Open <http://localhost:8501>. Full setup steps (virtual environment, offline use) are in [Setup](#setup).
+
+---
+
+## How it works
+
+```
+                 Input: sample image / upload / webcam / video
+                                     |
+          +--------------------------+---------------------------+
+          |                                                      |
+ CLASSICAL (Part 2A)                                 DEEP LEARNING (Part 2B)
+ Gaussian blur -> BGR to HSV                         YOLOv8n (COCO or fine-tuned)
+ [adaptive S_min / V_min]                            -> boxes, classes (NMS)
+ inRange per colour (red = 2 ranges)                 per box: centre 60 % -> LAB
+ opening + closing                                   K-Means k = 3 -> biggest cluster
+ contours, area >= 500 px, [clutter filter]          -> colour name ("Blue Bus")
+ moments -> centroid, approxPolyDP -> shape
+          |                                                      |
+          +--------------------------+---------------------------+
+                                     |
+          TRACKING: centroid | Kalman + Hungarian | ByteTrack  ->  line counter
+                                     |
+          OUTPUT: annotated image / video, counts, time per stage, CSV, MP4
+                                     |
+          EVALUATION (Part 3): synthetic scenes with ground truth, 7 conditions,
+          IoU >= 0.5 + correct colour -> precision, recall, F1; MOTA; FPS; ablation
+```
+
+Part 1 (colour spaces, histograms, enhancement, filters) feeds both pipelines: white balance + CLAHE is the "enhancement" option, and the median filter is the recommended noise filter.
 
 ---
 
@@ -63,6 +136,32 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 
 ---
 
+## The five most advanced parts
+
+| # | Part | What it does | Result |
+|---|---|---|---|
+| 1 | **Kalman filter + Hungarian assignment** (`tracking.py`) | Predicts where each object should be, so a hidden object keeps its ID; pairs tracks and detections optimally | ID switches 30 → 13 |
+| 2 | **Adaptive thresholds** (`adaptive_sv`) | S_min from Otsu's method, V_min from the 90th percentile of V, so the limits follow the lighting | low-light F1 0.32 → 1.00 |
+| 3 | **Clutter filter** (`filter_clutter`) | Rejects ragged or textured regions (solidity, Laplacian texture), with a limit that rises with the estimated noise | cluttered-scene F1 0.36 → 0.67 |
+| 4 | **K-Means in CIELAB** (`dominant_colour`) | Finds the main colour inside a YOLO box; k-means++ and 3 attempts | low-light colour naming 57 % → 94 % |
+| 5 | **Transfer learning** (`train_custom_yolo.py`) | Fine-tunes YOLOv8n on 400 generated images, on a CPU | cluttered-scene F1 0.11 → 1.00 |
+
+Each part is explained step by step, with code, a worked example and its limits, in [`docs/advanced_parts.md`](docs/advanced_parts.md).
+
+---
+
+## Screenshots
+
+| Home | Colour Spaces |
+|---|---|
+| ![Home](docs/screenshots/gui_home.png) | ![Colour Spaces](docs/screenshots/gui_colour_spaces.png) |
+| **Enhancement** | **YOLO Detection** |
+| ![Enhancement](docs/screenshots/gui_enhancement.png) | ![YOLO Detection](docs/screenshots/gui_yolo_detection.png) |
+| **Comparison** | **Part 3 results in the GUI** |
+| ![Comparison](docs/screenshots/gui_comparison.png) | ![Comparison results](docs/screenshots/gui_comparison_results.png) |
+
+---
+
 ## Project structure
 
 ```
@@ -98,9 +197,11 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
     ├── part1_concepts.md       # detailed notes: colour processing
     ├── part2_concepts.md       # detailed notes: detection & tracking
     ├── part3_evaluation.md     # methodology, results, discussion, limitations, future work
-    ├── viva_questions.md       # 15 likely viva questions with answers
+    ├── viva_questions.md       # 22 likely viva questions with answers
     ├── viva_guide.md           # full viva preparation guide (90 Q&A, formulas, results)
-    ├── viva_guide.pdf          # the same guide as an 18-page PDF
+    ├── viva_guide.pdf          # the same guide as a PDF
+    ├── advanced_parts.md       # the five most advanced parts, explained step by step
+    ├── tough_viva_questions.md # ten hard questions with model answers and follow-ups
     ├── presentation_outline.md # 10-slide presentation plan
     ├── report_structure.md     # report template with references
     └── screenshots/            # GUI screenshots
@@ -297,11 +398,24 @@ What the tests cover:
 
 **Written from scratch with NumPy only:** RGB→HSV, RGB→Gray, histogram equalization, K-Means and a heat-map colour map. All are checked against OpenCV, and the from-scratch HSV and equalization outputs agree with OpenCV's on 100 % of pixels (within ±1).
 
-For the viva, read [`docs/viva_guide.pdf`](docs/viva_guide.pdf) (everything in one file). Then see [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`docs/viva_questions.md`](docs/viva_questions.md).
+---
+
+## Documentation and viva preparation
+
+| Document | Use it for |
+|---|---|
+| [`docs/viva_guide.pdf`](docs/viva_guide.pdf) | **Start here.** Everything in one file (30 pages): concepts, results, formulas, 90 questions with answers, demo script, checklist, plus the ten tough questions and the five advanced parts as appendices |
+| [`docs/advanced_parts.md`](docs/advanced_parts.md) | The five most advanced parts, with code, worked examples and limits |
+| [`docs/tough_viva_questions.md`](docs/tough_viva_questions.md) | Ten hard questions an examiner may ask about our results, with follow-ups |
+| [`docs/dip_concepts.md`](docs/dip_concepts.md) | Every DIP concept in simple words |
+| [`docs/part1_concepts.md`](docs/part1_concepts.md), [`docs/part2_concepts.md`](docs/part2_concepts.md) | Detailed notes on colour processing, and on detection and tracking |
+| [`docs/part3_evaluation.md`](docs/part3_evaluation.md) | Evaluation method, all results, discussion and future work |
+| [`docs/viva_questions.md`](docs/viva_questions.md) | 22 likely questions with short answers |
+| [`docs/presentation_outline.md`](docs/presentation_outline.md), [`docs/report_structure.md`](docs/report_structure.md) | Slide plan and report template |
 
 ---
 
-## Limitations (short)
+## Limitations
 - Most accuracy numbers come from synthetic scenes; only one real photo is hand-labelled.
 - The fine-tuned YOLO model knows only four synthetic shapes and was tested on the same kind of images.
 - Colour boundaries (HSV ranges, CIELAB prototypes) are chosen by hand.
@@ -310,6 +424,8 @@ For the viva, read [`docs/viva_guide.pdf`](docs/viva_guide.pdf) (everything in o
 - ONNX Runtime did not speed up YOLO on our CPU.
 
 See [`docs/part3_evaluation.md`](docs/part3_evaluation.md) for the full discussion and future work.
+
+---
 
 ## Acknowledgements
 Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io), [Plotly](https://plotly.com/python/), [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), [ONNX Runtime](https://onnxruntime.ai) and [lap](https://github.com/gatagat/lap). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).

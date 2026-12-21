@@ -33,6 +33,10 @@ This one document holds everything needed for the viva: what the project does, h
 19. Glossary
 20. Last-day checklist and team split
 
+Appendix A. Ten tough viva questions (with follow-ups)
+
+Appendix B. The five advanced parts in detail
+
 ---
 
 ## 1. How to use this guide
@@ -290,6 +294,8 @@ Run the detector only every N-th frame; in between, the Kalman filter **predicts
 
 ## 11. The five most advanced parts, explained simply
 
+Short version below; the full explanation with code and worked examples is in Appendix B (also `docs/advanced_parts.md`).
+
 **1. Kalman filter + Hungarian assignment.** Imagine you see a ball every frame. You *predict* where it will be next from its speed, then *correct* the guess with what you actually see. If the ball hides behind something, you keep predicting, so when it reappears you know it is the same ball. With many balls, the Hungarian algorithm pairs predictions and detections so that the total distance is smallest, never giving one detection to two tracks. Result: identity switches 30 → 13.
 
 **2. Adaptive thresholds (Otsu + percentile).** A fixed rule "V must be above 60" fails in a dark room, where every object is below 60. So we ask the image itself: how bright are the bright pixels (90th percentile)? Take a quarter of that as the limit. For saturation, **Otsu's method** finds the threshold that best splits the S histogram into "grayish" and "coloured" (it maximises the between-class variance). Result: low-light F1 0.32 → 1.00.
@@ -331,7 +337,7 @@ Run the detector only every N-th frame; in between, the Kalman filter **predicts
   - A broken label file → skipped with a warning instead of stopping the evaluation.
   - Any other error on a page → a short message in the page, full details in the terminal log.
 - **Type hints and docstrings** on every function.
-- **Tests:** 104 pytest tests (detection, colour naming, tracking, metrics, counter, timings, error handling, NumPy vs OpenCV). **GitHub Actions** runs flake8 and pytest on every push.
+- **Tests:** 105 pytest tests (detection, colour naming, tracking, metrics, counter, timings, error handling, NumPy vs OpenCV). **GitHub Actions** runs flake8 and pytest on every push.
 
 ---
 
@@ -520,7 +526,7 @@ Run: `streamlit run app.py`. Streamlit re-runs the script from the top on every 
 86. **What is the threaded capture for?** A background thread keeps reading the camera and keeps only the newest frame, so processing never waits for the camera.
 87. **What happens with a bad upload or no camera?** A clear message, no crash; the camera wait stops after 5 s. All covered by tests.
 88. **Why `config.py` and logging?** One place for settings; logging gives time, level and module and can be filtered, unlike print.
-89. **How do you know your code is correct?** 104 automated tests plus GitHub Actions on every push, and comparison with OpenCV.
+89. **How do you know your code is correct?** 105 automated tests plus GitHub Actions on every push, and comparison with OpenCV.
 90. **What would you do with more time?** Label 50+ real photos, fine-tune YOLO on real objects (including hidden and dark ones), choose enhancement automatically per frame, learn colour boundaries from data, OpenVINO/INT8 for speed, DeepSORT for long occlusions.
 
 ---
@@ -590,3 +596,461 @@ Change the split to match who actually built each part.
 - Answer: what → why → our number.
 - Point at a figure or the GUI when you can.
 - If unsure: "We did not measure that; we would test it by ..."
+
+<div style="page-break-before: always"></div>
+
+## Appendix A. Ten tough viva questions
+
+These questions go beyond "what is HSV?". An examiner who has read our results tables could ask them. Each one has four parts:
+- **Why it is hard:** the trap in the question.
+- **Answer:** a model answer, using our own numbers.
+- **Follow-up:** the question that may come next.
+
+The basic questions are in section 17 of this guide (90 questions) and [`viva_questions.md`](viva_questions.md). The five advanced parts are explained in [`advanced_parts.md`](advanced_parts.md).
+
+---
+
+#### 1. "Your fine-tuned YOLO scores F1 = 1.00. Isn't that just testing on your training data?"
+
+**Why it is hard:** a perfect score usually means a mistake, and you must not sound defensive.
+
+**Answer:** The training and test images are different images: training uses seeds 20000 and up, testing uses seeds 100, 1100 and 2100. So it is not the *same* data. But it is the *same distribution*: the same generator, shapes, sizes and backgrounds. So F1 = 1.00 shows that the network learned this task. It does **not** show real-world accuracy. We say this in the README and the report. The honest real-world test is the hand-labelled photos, and we have labelled only one so far, so we call those numbers indicative.
+
+The fine-tuned model is also not perfect everywhere: low light 0.56, colour cast 0.70, and tracking MOTA 0.68 (it misses partly hidden objects).
+
+**Follow-up:** *"How would you test it properly?"* Label 30 or more real photos taken in different places and lighting, and never use them for training or tuning. Report precision, recall and IoU on them, with a confusion matrix. `annotate.py` and Table 7 already do this; we only need more photos.
+
+---
+
+#### 2. "The Kalman and centroid trackers both have MOTA 0.87. So is the Kalman tracker better at all?"
+
+**Why it is hard:** it looks as if our improvement did nothing.
+
+**Answer:** MOTA = 1 − (misses + false positives + ID switches) / ground-truth objects.
+- Centroid: 1 − (136 + 251 + 30) / 3150 = 0.868
+- Kalman: 1 − (136 + 251 + 13) / 3150 = 0.873
+
+Misses and false positives come from the **detector**, and both trackers get exactly the same detections. The only thing a tracker changes is the ID switches, and those fell from **30 to 13 (−57 %)**. In 3150 objects that moves MOTA by only 0.005. So MOTA is the wrong metric to compare *trackers* that share a detector; the ID-switch count (or IDF1) is the right one.
+
+It matters in practice: the line counter needs stable IDs, and near the occluder it counted 21 of 28 crossings with Kalman against 7 with the centroid tracker.
+
+**Follow-up:** *"Why does the gate grow by 10 px for every missed frame?"* While an object is hidden, the uncertainty about its position grows, because any error in its velocity adds up every frame. A wider gate lets it be matched again when it reappears a little away from the prediction.
+
+---
+
+#### 3. "YOLO + Kalman on every 2nd frame has a higher MOTA (0.70) than on every frame (0.68). How can doing less work give a better result?"
+
+**Why it is hard:** it sounds like a bug.
+
+**Answer:** It comes from what the tracker *outputs*.
+- **Every frame:** `update()` returns only the real detections. If YOLO misses an object in a frame (it often does for partly hidden objects), that frame has no box for it, which counts as a miss.
+- **Every 2nd frame:** on the skipped frames, `predict_only()` outputs a predicted box for every track that was seen recently (missing ≤ 2 frames), *including* objects YOLO just missed. Those predicted boxes fill gaps.
+
+The numbers match this: misses fell from 967 to 860, false positives rose from 6 to 59 (predictions for objects that had really left), and ID switches fell from 35 to 27. The fine-tuned YOLO misses many objects (967), so filling gaps helps more than the extra false positives hurt.
+
+With the classical detector, which rarely misses, skipping frames *lowers* MOTA (0.87 → 0.85). So the effect depends on the detector.
+
+**Follow-up:** *"So should you show predicted boxes on every frame?"* Yes, it would probably help this detector: draw coasting tracks for 1–2 frames even when detection runs. That is a cheap change worth testing.
+
+---
+
+#### 4. "In low light, fine-tuned YOLO has precision = recall = 0.56. Explain exactly why they are equal."
+
+**Why it is hard:** you must reason from the definitions, not memorise.
+
+**Answer:** A detection is a true positive only if its box overlaps a real object with IoU ≥ 0.5 **and** its colour is correct.
+- The fine-tuned network finds every object in dark images, because shape survives darkness, and it makes no extra boxes. So the number of predictions = the number of real objects.
+- When the colour is wrong, the detection is a false positive *and* the real object is a false negative.
+
+Precision = TP / predictions and recall = TP / real objects. With equal denominators, precision = recall.
+
+The 0.56 matches Table 5: HSV naming is correct for only **57 %** of objects in low light. So the problem is the **K-Means colour naming**, not the detector. With CIELAB naming, low-light naming rises to 94 %.
+
+**Follow-up:** *"Why is hue unreliable in the dark?"* See question 8.
+
+---
+
+#### 5. "Enhancement, adaptive thresholds and the clutter filter each help. But using all three gets worse (shadow 0.96 → 0.83, clutter 0.70 → 0.57). Why don't improvements add up?"
+
+**Why it is hard:** it asks you to admit a weakness and explain it with DIP reasoning.
+
+**Answer:** They change the same image statistics and interact:
+- **CLAHE raises local contrast everywhere, including in texture and noise.** The clutter filter's texture measure then rises too, so it rejects real objects (clutter 0.70 → 0.57).
+- **CLAHE also brightens shadows unevenly.** Adaptive V_min is computed from the whole image's 90th percentile. Our likely explanation is that after enhancement it is too high for the parts still in shadow (shadow 0.96 → 0.83). We did not test this separately.
+- **Gray-World** assumes the scene averages to gray. On a scene full of saturated objects it shifts colours that were already correct.
+
+Each improvement was designed for one problem. An ablation study shows exactly this kind of interaction, which is why we ran one.
+
+**Follow-up:** *"So what would you deploy?"* Adaptive thresholds + clutter filter ("HSV improved") as the default, and enhancement only when a colour cast is detected (for example, when the mean a* or b* of LAB is far from 0). Better still, choose the setting automatically from simple image statistics.
+
+---
+
+#### 6. "Your NumPy K-Means does the same thing as `cv2.kmeans`, yet it is about 7 times slower. Why? And why did you need k-means++?"
+
+**Why it is hard:** it is two questions, one on performance and one on the algorithm.
+
+**Answer, speed:** Our K-Means takes about 4–5 ms per box; `cv2.kmeans` takes about 0.7 ms.
+- OpenCV is compiled C++ that uses SIMD instructions (one instruction on several numbers) and works in place.
+- NumPy runs each step (matrix product, argmin, bincount) as a separate call and creates a temporary array for each, so data goes through memory several times.
+- Both run 3 attempts with k-means++ starts, so the work is the same; the difference is the implementation.
+
+We already vectorised it: |p − c|² = |p|² − 2 p·c + |c|² turns all distances into one matrix product, and `np.bincount` computes the means without a Python loop. That halved the time. It is still only about 1 % of YOLO's 32 ms per frame.
+
+**Answer, k-means++:** K-Means only finds a *local* minimum, so the result depends on the starting centres. With plain random starts, two centres sometimes began in the same colour, and two real colours were merged into one cluster. Our scratch-vs-OpenCV test caught this: one colour was split into two clusters (84 and 116 pixels) while two other colours were merged into one cluster of 400. k-means++ picks each new starting centre with probability ∝ D², the squared distance to the nearest centre so far, so the starts are spread out. Keeping the best of 3 attempts (lowest inertia) gave 0 failures in 200 trials.
+
+**Follow-up:** *"What is the complexity?"* O(n · k · d · iterations) = 1600 pixels × 3 clusters × 3 channels × up to 20 rounds × 3 attempts. That is small because we resize the crop to 40 × 40.
+
+---
+
+#### 7. "Otsu's method assumes a histogram with two peaks. What does `adaptive_sv` do with a completely gray image, or one that is all one colour?"
+
+**Why it is hard:** it tests whether you know the method's assumptions and the edge cases.
+
+**Answer:** In both cases the S histogram has only one peak, so Otsu's threshold is not meaningful. We protect against this in two ways:
+1. **Clipping:** S_min is clipped to 40–110 and V_min to 20–100.
+    - A gray image has S ≈ 0, so Otsu gives about 0 and S_min becomes 40. All the gray pixels are below 40, so **nothing is detected**, which is correct.
+    - In an image that is all red, S is the same everywhere, so Otsu also returns about 0 and S_min becomes 40. The red pixels (S ≈ 205) pass, so the whole image becomes one red region. That is also correct: everything *is* red.
+2. **Tests:** `test_adaptive_thresholds_on_one_peak_images` in `tests/test_detection.py` checks both cases (a noisy gray image gives S_min = 40 and no detections; an all-red image gives one red region). Other tests check adaptive thresholds on dark and normal scenes.
+
+We also never use Otsu's threshold directly: S_min = 0.6 × Otsu, so slightly less saturated objects are kept.
+
+**Follow-up:** *"Why the 90th percentile of V and not the mean?"* The mean depends on how much of the image is background. The 90th percentile follows the light on the brightest part of the scene, and ignores the top 10 %, so a few highlights do not move it.
+
+---
+
+#### 8. "Why does hue become unreliable in low light? Show it with the formula."
+
+**Why it is hard:** it needs the actual HSV formula.
+
+**Answer:** Hue is computed from the differences between the channels, divided by the range:
+
+- H = 60° × (G − B) / (max − min) when R is the maximum (similar formulas for G and B)
+- S = (max − min) / max
+
+Take a red object (200, 40, 40) at 30 % brightness: (60, 12, 12). Then max − min = 48 instead of 160.
+
+Our low-light condition also adds noise with σ = 5. A ±5 change in G or B now moves the hue by about 60° × 5 / 48 ≈ **6°** per channel. At full brightness (max − min = 160) the same ±5 would move it only about 2°. Colours that sit close to a hue boundary (orange and red, or orange and yellow) then cross it. With 8-bit rounding, small values lose precision too.
+
+CIELAB does better here (94 % against 57 %) because it does not divide by a small range: the colour axes a* and b* just get smaller in the dark, and the nearest reference colour stays the same.
+
+**Follow-up:** *"Then why is CIELAB worse in bright light (59 % against 81 %)?"*
+- Our bright-light condition is ×1.5 + 50. Adding 50 to every channel raises max but not max − min, so S drops: the colours are washed out.
+- In LAB, washed-out colours move towards the white reference, so the nearest reference becomes "white" or "gray".
+- In HSV, the hue survives as long as no channel clips at 255, so the hue rules still name the colour.
+
+---
+
+#### 9. "In bright light even HSV only reaches 0.86. Isn't hue supposed to be independent of brightness?"
+
+**Why it is hard:** it attacks our main claim.
+
+**Answer:** Hue is independent of brightness only for a **multiplicative** change without clipping. If every channel is multiplied by the same factor, the ratios stay the same and so does the hue. Our bright-light condition does two other things:
+1. **It adds a constant (+50).** That lowers saturation, S = (max − min) / max, so pale objects fall below S_min.
+2. **It clips at 255.** An orange (255, 140, 0) becomes (255, 255, 50) after ×1.5 + 50, which is yellow. Clipping changes the channel ratios, and so it changes the hue.
+
+The confusion matrix agrees: for every classical method the most common colour error is orange → yellow, followed by orange → red. Orange has the narrowest hue band, so a small hue shift moves it into a neighbour. So the claim "HSV is robust to lighting" holds for dimming and shadows (shadow 0.96, against 0.37 for RGB), and it is weaker for over-exposure. RGB scored 0.00 in bright light, so HSV is still far better.
+
+**Follow-up:** *"How would you fix over-exposure?"* Over-exposure loses information that cannot be restored after capture: once a channel is clipped, the original value is gone. The fix is at capture: lower the camera's exposure, or take several exposures and merge them (HDR).
+
+---
+
+#### 10. "You ran each test 3 times. Is that enough to claim one method is better than another?"
+
+**Why it is hard:** it tests statistical honesty.
+
+**Answer:** It depends on the size of the difference.
+- Each run has 40 scenes, about 220 objects per condition, and the 3 runs use different seeds. The standard deviation between runs is at most 0.05, and usually 0.01–0.02.
+- **Large differences are clearly real:** low light 0.32 against 1.00, or clutter 0.36 against 0.67. They are more than 10 standard deviations apart.
+- **Small differences are not significant:** shadow 0.96 (HSV) against 0.97 (HSV improved), or noise 0.96 against 0.97. We do not claim a winner there.
+
+A proper test would be a paired comparison over the same scenes, for example a paired t-test or a bootstrap confidence interval on the per-scene F1. We did not run one, and we say so.
+
+Also, all of this is on **synthetic** scenes, so it measures robustness to the conditions we simulated, not to every real situation.
+
+**Follow-up:** *"Why synthetic scenes at all?"* Because we know the exact ground truth (boxes and colours), we can control one condition at a time, and every run can be repeated with the same seeds. Real photos are the next step, and the tools for them are ready.
+
+---
+
+### How to answer any tough question
+
+1. **Agree with what is true first.** For example: "Yes, 1.00 is optimistic."
+2. **Give the reason, using a definition or formula.**
+3. **Give our number.**
+4. **Say what we would do next.**
+
+Never claim more than the data shows. "We did not measure that, but we would test it by …" is a strong answer.
+
+
+<div style="page-break-before: always"></div>
+
+## Appendix B. The five advanced parts in detail
+
+These five parts go beyond the course syllabus. Each part is explained in the same order:
+
+1. The problem.
+2. The idea in plain words.
+3. The code that does it.
+4. A small worked example.
+5. What it changed in our results.
+6. Its limits.
+
+All numbers come from `python run_part3_demo.py` (see [`outputs/part3/results_table.md`](../outputs/part3/results_table.md)).
+
+| # | Part | File | Main result |
+|---|---|---|---|
+| 1 | Kalman filter + Hungarian assignment | `tracking.py` | identity switches 30 → 13 |
+| 2 | Adaptive thresholds (Otsu + percentile) | `classical_detection.py` | low-light F1 0.32 → 1.00 |
+| 3 | Clutter filter (solidity, texture, noise estimate) | `classical_detection.py` | cluttered-scene F1 0.36 → 0.70 |
+| 4 | K-Means in CIELAB for the colour of a YOLO box | `yolo_detection.py` | low-light colour naming 57 % → 94 % (CIELAB names) |
+| 5 | Transfer learning (fine-tuning YOLOv8n) | `train_custom_yolo.py` | cluttered-scene F1 0.11 → 1.00 |
+
+---
+
+### 1. Kalman filter + Hungarian assignment (`tracking.py`)
+
+#### The problem
+The original centroid tracker gives a detection the ID of the track whose **last** position is nearest. That fails in two cases:
+- An object hides behind something for a few frames. When it comes back it has moved, so it is nearer to nothing and gets a **new ID**.
+- Two objects of the same colour pass close to each other, and their IDs **swap**.
+
+#### The idea
+Do not compare with where the object *was*. Compare with where it *should be now*.
+
+A Kalman filter keeps, for every object, its position and its velocity, and how sure it is about both. Every frame it runs two steps:
+
+1. **Predict:** move the object by its velocity. Uncertainty grows.
+2. **Correct:** if the object was detected, move the estimate towards the detection. Uncertainty shrinks.
+
+While the object is hidden, only the predict step runs, so the track keeps moving behind the occluder.
+
+With many objects we must decide which detection belongs to which track. The **Hungarian algorithm** finds the one-to-one pairing with the smallest total distance. It never gives one detection to two tracks.
+
+#### The code
+The state is `x = [cx, cy, vx, vy]` and the model is "constant velocity":
+
+```python
+kf = cv2.KalmanFilter(4, 2)                       # 4 state values, 2 measured values
+kf.transitionMatrix  = [[1,0,1,0],[0,1,0,1],[0,0,1,0],[0,0,0,1]]   # cx += vx, cy += vy
+kf.measurementMatrix = [[1,0,0,0],[0,1,0,0]]      # we only measure cx, cy
+kf.processNoiseCov     = diag(1, 1, 0.5, 0.5)     # Q: how much the motion may change
+kf.measurementNoiseCov = eye(2) * 4               # R: how noisy a detection is
+```
+
+Each frame, `KalmanTracker.update`:
+1. Calls `predict()` for every track.
+2. Builds a cost matrix of distances between predictions and detections. The cost is infinite if the colours differ or the distance is beyond the **gate**. The gate is 80 px, plus 10 px for every frame the track has been missing.
+3. Solves the matching with `lap.lapjv`, a fast Hungarian-type solver.
+4. Corrects matched tracks. Unmatched tracks count a missed frame and are deleted after 15. Unmatched detections start new tracks.
+
+#### Worked example
+A ball moves 10 px per frame to the right: x = 100, 110, 120. Then it hides for 3 frames and reappears at x = 160.
+- **Centroid tracker:** the last position is 120, 40 px away. With other balls nearby, a wrong match or a new ID is likely.
+- **Kalman tracker:** it predicted 130, 140, 150 and 160 during and after the gap, so the distance is about 0. It keeps the same ID.
+
+#### The formulas
+- Predict: x' = F x, P' = F P Fᵀ + Q
+- Gain: K = P' Hᵀ (H P' Hᵀ + R)⁻¹
+- Correct: x = x' + K (z − H x'), P = (I − K H) P'
+
+If R is large compared to P', the detection is noisy, so K is small and we trust the prediction. If R is small, K is large and we trust the detection.
+
+#### Result
+On 5 synthetic videos with an occluding bar (3150 ground-truth objects):
+
+| Tracker | MOTA | ID switches |
+|---|---|---|
+| Centroid | 0.87 | 30 |
+| Kalman | 0.87 | **13** |
+
+The line counter depends on IDs. It counted **21 of 28** crossings near the occluder with Kalman, against **7** with the centroid tracker.
+
+MOTA is the same because it is dominated by misses and false positives, which come from the *detector*. Both trackers get the same detections.
+
+#### Limits
+- The constant-velocity model is wrong for sudden turns or bounces. The gate must then be wide enough.
+- Q and R were set by hand, not learned.
+- Two same-colour objects that cross *while both are hidden* can still swap. Appearance features (as in DeepSORT) would be the next step.
+
+---
+
+### 2. Adaptive S/V thresholds (`adaptive_sv` in `classical_detection.py`)
+
+#### The problem
+HSV thresholding needs minimum saturation (S_min) and brightness (V_min). Fixed values (S ≥ 70, V ≥ 60) work in normal light. In a dark room every object's V is below 60, so **nothing is detected**: low-light F1 was 0.32.
+
+#### The idea
+Let the image set its own limits.
+- **V_min:** look at how bright the bright pixels are (the 90th percentile of V) and take a quarter of that. A dark image gives a low limit and a bright image gives a high one.
+- **S_min:** use **Otsu's method** on the S histogram. Otsu tries every threshold and keeps the one that best splits the pixels into two groups ("grayish" and "coloured"), that is, the one with the largest *between-class variance*. We take 60 % of it so weakly coloured objects are kept.
+- Both values are clipped (V_min to 20–100 and S_min to 40–110), so a strange image cannot push them to 0.
+
+#### The code
+```python
+def adaptive_sv(hsv, v_ratio=0.25, s_ratio=0.60):
+    v_min = int(np.clip(v_ratio * np.percentile(hsv[..., 2], 90), 20, 100))
+    otsu, _ = cv2.threshold(hsv[..., 1], 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    s_min = int(np.clip(s_ratio * otsu, 40, 110))
+    return s_min, v_min
+```
+
+#### Worked example
+- **Normal light** (test scene 100): the 90th percentile of V is 240, so V_min = 0.25 × 240 = 60, the same as our fixed value.
+- **Low light** (image at 30 % brightness, test scene 100): the 90th percentile is 77, so V_min = 0.25 × 77 ≈ 19, which is clipped to **20**. With the fixed V_min = 60, most of the darkened objects fall below the limit; with 20 they pass.
+
+#### Why a percentile and not the mean?
+The mean depends on how much background there is. A big dark background lowers the mean even when the objects are bright. The 90th percentile measures "how bright is the brightest part of the scene", which follows the lighting, and it ignores the top 10 % so a few specular highlights do not move it.
+
+#### Result
+| Condition | Fixed thresholds | Adaptive |
+|---|---|---|
+| Low light | 0.32 | **1.00** |
+| Shadow | 0.96 | 0.97 |
+| Normal | 1.00 | 0.97 (with the clutter filter) |
+
+The ratios 0.25 and 0.60 were chosen on separate **tuning scenes** (seeds 5000 and up), not on the test scenes (seeds 100, 1100 and 2100).
+
+#### Limits
+- Otsu assumes the S histogram has two peaks. In an image that is almost all coloured, or almost all gray, there is only one peak and the threshold is less meaningful. The clipping limits protect us.
+- Adaptive thresholds fix **brightness** only. A **colour cast** moves the hue itself, so they do not help there (0.68 → 0.63). White balance (Gray-World) does (0.96).
+
+---
+
+### 3. Clutter filter (`filter_clutter`, `noise_sigma`)
+
+#### The problem
+On a busy background (leaves, carpet, posters), small patches have the same hue as our target colour. HSV thresholding finds them all, so precision drops to 0.23 and F1 to 0.36.
+
+#### The idea
+A real object is a **solid** blob with a **smooth** surface. Clutter is ragged and textured. We measure both and reject regions that fail.
+
+1. **Solidity** = contour area ÷ convex-hull area. The convex hull is the "rubber band" around the shape. A disc or square has solidity about 1. A star, a branch or a scribble has much less. We keep regions with solidity ≥ 0.75.
+2. **Texture** = the mean absolute **Laplacian** inside the region, after a 9 × 9 Gaussian blur. The Laplacian is the second derivative. It is near 0 on flat colour and large where the intensity changes quickly (fine detail). We erode the region by 7 px first, so the object's own outline is not counted as texture.
+3. **Noise-aware limit.** Image noise also makes the Laplacian large, so on a noisy photo *every* object would look textured. We therefore estimate the noise level σ with **Immerkær's method** and raise the limit: max texture = 0.8 + 0.06 × σ.
+
+#### Immerkær's noise estimate
+A 3 × 3 kernel that is the difference of two Laplacians:
+
+```
+ 1 -2  1
+-2  4 -2
+ 1 -2  1
+```
+
+It gives 0 on flat areas, ramps and even smooth curves, so what remains is mostly noise. σ = √(π/2) × sum(|response|) / (6 (W−2)(H−2)).
+
+#### The code
+```python
+max_texture = texture_base + texture_per_noise * noise_sigma(gray)        # 0.8 + 0.06 * sigma
+smooth_lap = np.abs(cv2.Laplacian(cv2.GaussianBlur(gray, (9, 9), 0), cv2.CV_32F))
+for d in detections:
+    f = region_features(d["contour"], smooth_lap)       # solidity and texture
+    if f["solidity"] >= min_solidity and f["texture"] <= max_texture:
+        kept.append(d)
+```
+
+#### Result
+| Condition | Plain HSV | + clutter filter (ablation) | HSV improved (adaptive + filter, 3 runs) |
+|---|---|---|---|
+| Cluttered background | 0.36 (precision 0.23) | **0.70** | 0.67 (precision 0.64) |
+| Noise (σ = 25) | 1.00 | 0.99 | 0.96 |
+
+Without the noise term, the filter would reject real objects in noisy images.
+
+#### Limits
+- A textured real object (a patterned shirt) or a non-convex one (a hand, a banana seen from the side) can be rejected.
+- Recall falls a little (0.81 → 0.71 for "HSV improved") because some real objects touch clutter of the same colour and merge into one ragged blob.
+- The ablation shows the improvements interact: "enhancement + adaptive + clutter filter" all together scores only 0.57 on clutter, because CLAHE boosts texture. So we choose per condition.
+
+---
+
+### 4. K-Means in CIELAB for the colour of a YOLO box (`dominant_colour`, `kmeans_numpy`)
+
+#### The problem
+YOLO tells us *what* an object is ("car") and *where* it is, but not its colour. The box also contains background, windows, tyres and shadows, so the average colour of the box is a muddy mix.
+
+#### The idea
+Find the main colour groups inside the box and report the biggest one.
+
+1. **Crop the central 60 %** of the box. The corners are usually background.
+2. **Resize the crop to 40 × 40** (1600 pixels), so it is fast on a CPU.
+3. **Convert to CIELAB.** In LAB, the straight-line distance between two colours roughly matches how different they *look*. A lit and a shaded part of the same red car are close in LAB, so they fall into one group.
+4. **K-Means with k = 3** (our NumPy implementation). The groups are usually object colour, highlight/shadow and leftover background.
+5. **Biggest cluster wins**, with one rule: if it is white, gray or black but a coloured cluster has at least 25 % of the pixels, report the coloured one ("Red Car", not "Gray Car" because of the windows).
+6. **Name the colour:** by HSV hue bands, or by the nearest CIELAB reference colour (ΔE, the Euclidean distance in LAB).
+
+#### K-Means, step by step
+1. Choose k starting centres with **k-means++**. The first centre is a random pixel. Each next centre is chosen with probability proportional to D², its squared distance to the nearest centre already chosen. So the starting centres are spread out.
+2. Give every pixel to its nearest centre.
+3. Move every centre to the mean of its pixels.
+4. Repeat steps 2–3 until the centres move less than 0.5 or 20 rounds have passed.
+5. Do all this **3 times** and keep the result with the smallest **inertia** (the sum of squared distances to the centres).
+
+Our scratch-vs-OpenCV test found that with plain random starts, two centres sometimes landed in the same colour, which merged two real colours into one cluster. k-means++ with 3 attempts fixed this: 0 failures in 200 trials.
+
+#### The code (the vectorised part)
+```python
+d2 = (p**2).sum(1)[:, None] - 2 * pixels @ centres.T + (c**2).sum(1)[None, :]   # |p-c|² for all pairs
+labels = d2.argmin(axis=1)
+counts = np.bincount(labels, minlength=k)
+sums = np.stack([np.bincount(labels, weights=pixels[:, c], minlength=k) for c in range(3)], axis=1)
+centres = sums / counts[:, None]
+```
+
+|p − c|² = |p|² − 2 p·c + |c|² turns the distance computation into one matrix product, which NumPy runs in optimised C code. Our K-Means takes about **4–5 ms** per box, against 0.7 ms for `cv2.kmeans`, and gives the same clusters (tested on 10 data sets).
+
+#### Result
+Colour naming accuracy when the true box is given (Table 5):
+
+| Condition | HSV hue rules | CIELAB distance |
+|---|---|---|
+| Normal | **100 %** | 87 % |
+| Low light | 57 % | **94 %** |
+| Bright light | **81 %** | 59 % |
+| Colour cast | 74 % | **81 %** |
+
+So **neither naming method is best everywhere**. In the dark, hue becomes unreliable (as V and S drop, hue is computed from tiny differences), but LAB still separates colours. In bright light, colours get washed out towards white, and LAB distance then calls pale colours "white" or "gray".
+
+#### Limits
+- k = 3 is fixed. A striped or multi-coloured object gets only its biggest colour.
+- The CIELAB reference colours are hand-picked. Learning them from labelled photos would be better.
+- The "central 60 %" rule fails for thin objects (a bicycle frame), where the centre is mostly background.
+
+---
+
+### 5. Transfer learning: fine-tuning YOLOv8n (`train_custom_yolo.py`)
+
+#### The problem
+The pre-trained YOLOv8n knows the 80 COCO classes (person, car, cup, ...). Our synthetic test scenes contain coloured **circles, squares, triangles and rectangles**, which are not COCO classes. So the COCO model finds almost nothing (recall 0.06, F1 0.11).
+
+#### The idea
+Training a detector from zero needs hundreds of thousands of labelled images and a GPU. But the early layers of a trained network detect general things (edges, corners, colour blobs, textures) that are useful for *any* images. So we **keep the trained weights and continue training on our own small data set**: transfer learning.
+
+#### How
+1. Generate **400 training and 80 validation** synthetic scenes with known boxes, from seeds 20000 and up (separate from the test seeds). Write them in YOLO format: one `.txt` line per object, `class cx cy w h`, normalised to 0–1.
+2. Start from `yolov8n.pt` (COCO weights) and train for **25 epochs** at 416 px, batch 16, on the **CPU** (about 15–30 minutes).
+3. Save the result as `models/yolov8n_shapes.pt` (6.5 MB). The GUI and the evaluation can use either model.
+
+```python
+model = YOLO("yolov8n.pt")                 # start from COCO weights
+model.train(data="shapes.yaml", epochs=25, imgsz=416, batch=16, device="cpu")
+```
+
+The class names come from the shapes. The **colour still comes from K-Means**, so the network does not need a class for every colour–shape pair.
+
+#### Result
+| Condition | YOLO (COCO) | YOLO fine-tuned | HSV improved |
+|---|---|---|---|
+| Normal | 0.11 | **1.00** | 0.97 |
+| Cluttered background | 0.11 | **1.00** | 0.67 |
+| Low light | 0.01 | 0.56 | **1.00** |
+| Colour cast | 0.04 | 0.70 | 0.63 (0.96 with enhancement) |
+
+On clutter, the network uses *shape and context*, not colour alone, so it ignores same-coloured background patches that fool HSV thresholding.
+
+In low light, the fine-tuned model has precision = recall = 0.56. It finds every box, but the K-Means colour is wrong, because the HSV naming is right for only 57 % of dark objects (Table 5). The problem is the colour step, not the detector.
+
+#### Limits (say these yourself in the viva)
+- The model was trained and tested on the **same kind** of synthetic images (different seeds, same generator). F1 = 1.00 measures learning *this* task, not real-world accuracy.
+- It knows only four shapes. For real objects we use the COCO model.
+- It misses partly hidden objects, which is why its tracking MOTA (0.68) is below the classical pipeline's (0.87).
+- The next step is to fine-tune on 50+ real labelled photos, which `annotate.py` can produce.

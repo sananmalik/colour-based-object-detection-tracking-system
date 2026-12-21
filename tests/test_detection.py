@@ -85,3 +85,16 @@ def test_improved_method_on_synthetic_scene():
     img, gt = ev.make_scene(1)
     tp, fp, fn, _ = ev.match(ev.detect_hsv_improved(img), gt)
     assert ev.prf(tp, fp, fn)[2] > 0.9
+
+
+def test_adaptive_thresholds_on_one_peak_images():
+    """Otsu needs two peaks; the clipping limits keep adaptive_sv sensible without them."""
+    rng = np.random.default_rng(0)
+    gray = np.clip(128 + rng.normal(0, 5, (240, 320, 3)), 0, 255).astype(np.uint8)
+    s_min, _ = cd.adaptive_sv(cv2.cvtColor(gray, cv2.COLOR_BGR2HSV))
+    assert s_min == 40                                    # lower clip limit
+    assert cd.detect_colours(gray, adaptive=True)[0] == []  # nothing coloured -> nothing found
+    red = np.zeros((240, 320, 3), np.uint8)
+    red[:] = (40, 40, 200)
+    dets = cd.detect_colours(red, adaptive=True)[0]
+    assert [d["colour"] for d in dets] == ["red"]         # the whole frame is one red region
