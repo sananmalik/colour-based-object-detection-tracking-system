@@ -211,17 +211,17 @@ def results_panel(dets, ms, kind, stages=None):
     counts = cd.count_by_colour(dets)
     ui.metric_row([("Objects", len(dets), "", "after filtering"),
                    ("Colours", len(counts), "", "distinct colour labels")], 2)
-    ui.metric_row([("Processing time", f"{ms:.1f}", "ms", "per image"),
+    ui.metric_row([("Processing time", f"{ms:.1f}", "ms", "detection, per image"),
                    ("Throughput", f"{1000 / max(ms, 1e-3):.0f}", "FPS", "1000 / time")], 2)
     if stages:
-        ui.kv_card("Time per stage (ms)", [(name, f"{t:.2f}") for name, t in stages.items()])
+        ui.stage_bar(stages, "Time per stage")
     if counts:
         ui.kv_card("Objects per colour",
                    [(f'{ui.swatch(DRAW_COLOURS.get(c, (200, 200, 200)))} {c}', n) for c, n in counts.items()])
     cols = ["#", "Label", "Colour", "Conf.", BOX_COL] + (["Palette"] if kind == "yolo" else [])
     ui.html_table(detection_rows(dets, kind), cols, numeric=("#",), scroll=True,
                   html_cols=("Colour", BOX_COL, "Palette"),
-                  title="Detections")
+                  title="Detections", nowrap=True)
     if dets:  # improvement 19: export the table
         st.download_button("Download detections (CSV)", detections_csv(dets, kind), f"{kind}_detections.csv",
                            "text/csv", key=f"csv_{kind}")
@@ -317,6 +317,16 @@ def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
         if counter.by_colour:
             ui.kv_card("Crossings per colour", [(c, f"{v['forward']} {names[0]}, {v['backward']} {names[1]}")
                                                 for c, v in sorted(counter.by_colour.items())])
+    if rows:  # objects per frame: shows when detection is stable and when objects are lost
+        per_frame = pd.DataFrame(rows).groupby("frame").size().reindex(range(n), fill_value=0)
+        fig = go.Figure(go.Scatter(x=per_frame.index, y=per_frame.values, mode="lines", line=dict(color="#00D4FF"),
+                                   hovertemplate="frame %{x}<br>%{y} objects<extra></extra>"))
+        if counter is not None:
+            for e in counter.events:
+                fig.add_vline(x=e["frame"], line_width=1, line_dash="dot", line_color="#9aa0a6")
+        ui.style_fig(fig, 220, "Objects per frame" + (" (dotted lines: line crossings)" if counter else ""),
+                     "frame", "objects", legend=False)
+        ui.show_fig(fig)
     d1, d2, d3 = st.columns(3)
     d1.download_button("Download processed video (MP4)", out_path.read_bytes(), file_name=f"{prefix}_result.mp4",
                        mime="video/mp4", key=f"{prefix}_dlvid")

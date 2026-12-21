@@ -62,48 +62,58 @@ def render(inp):
     annotated = ui.draw_boxes(img, ui.yolo_items(dets))
     stages = {**stages, "Drawing": (time.perf_counter() - t0) * 1000}
 
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        ui.image_card(annotated, "Detection results", f"{len(dets)} of {len(all_dets)} detections shown")
-        download_png(annotated, "yolo_detection.png", "dl_yolo")
-    with right:
-        results_panel(dets, ms, "yolo", stages)
-        if not dets:
-            ui.note("No objects match. The COCO model recognises 80 everyday classes (person, car, bottle and "
-                    "others); the fine-tuned model recognises the four shapes.")
-
-    ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels and optional tracking on a "
-                                               "video or the live webcam.")
-    with ui.card_container():
-        def make_step():
-            """A fresh per-video detection step with the chosen tracking and frame skipping."""
-            if track_mode == "ByteTrack":
-                det.reset_tracker()
-                base = lambda f: det.track(f, k=k)  # noqa: E731
+    tab_res, tab_video = st.tabs(["Result", "Video and webcam"])
+    with tab_res:
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            view = st.segmented_control("View", ["Detections", "Compare with original"], default="Detections",
+                                        key="y_view", label_visibility="collapsed")
+            if view == "Compare with original":
+                with ui.card_container():
+                    ui.before_after_slider(img, annotated, 600, "Original", "Detections")
+                    st.caption("Drag the divider (or use the arrow keys) to compare.")
             else:
-                base = lambda f: det.detect(f, k=k)  # noqa: E731
-            if every > 1:
-                return FrameSkipper(base, every)
-            if track_mode == "Kalman filter":
-                tracker = make_tracker("kalman", box_format="xyxy")
-                return lambda f: tracker.update(base(f))
-            return base
+                ui.image_card(annotated, "Detection results", f"{len(dets)} of {len(all_dets)} detections shown")
+            download_png(annotated, "yolo_detection.png", "dl_yolo")
+        with right:
+            results_panel(dets, ms, "yolo", stages)
+            if not dets:
+                ui.note("No objects match. The COCO model recognises 80 everyday classes (person, car, bottle and "
+                        "others); the fine-tuned model recognises the four shapes.")
 
-        def make_process():
-            step = make_step()
+    with tab_video:
+        ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels and optional tracking on a "
+                                                   "video or the live webcam.")
+        with ui.card_container():
+            def make_step():
+                """A fresh per-video detection step with the chosen tracking and frame skipping."""
+                if track_mode == "ByteTrack":
+                    det.reset_tracker()
+                    base = lambda f: det.track(f, k=k)  # noqa: E731
+                else:
+                    base = lambda f: det.detect(f, k=k)  # noqa: E731
+                if every > 1:
+                    return FrameSkipper(base, every)
+                if track_mode == "Kalman filter":
+                    tracker = make_tracker("kalman", box_format="xyxy")
+                    return lambda f: tracker.update(base(f))
+                return base
 
-            def process(frame):
-                d = filter_detections(step(frame), colours=only_colours or None, classes=only_classes or None)
-                return ui.draw_boxes(frame, ui.yolo_items(d)), d
-            return process
-        line = line_settings("y")
-        if line and track_mode == "None" and every == 1:
-            ui.note("Line counting needs track IDs: choose ByteTrack or Kalman filter under Video and webcam.")
-            line = None
-        if source == "Video":
-            if st.button("Process video with YOLO", key="y_video"):
-                with st.spinner("Processing video"):
-                    run_video_loop(make_process(), video_path, "yolo", max_frames, max_side, line)
-        else:
-            st.caption("Select Video as the input source to process a video file.")
-        run_live_webcam(make_process(), "y", max_side, line)
+            def make_process():
+                step = make_step()
+
+                def process(frame):
+                    d = filter_detections(step(frame), colours=only_colours or None, classes=only_classes or None)
+                    return ui.draw_boxes(frame, ui.yolo_items(d)), d
+                return process
+            line = line_settings("y")
+            if line and track_mode == "None" and every == 1:
+                ui.note("Line counting needs track IDs: choose ByteTrack or Kalman filter under Video and webcam.")
+                line = None
+            if source == "Video":
+                if st.button("Process video with YOLO", key="y_video"):
+                    with st.spinner("Processing video"):
+                        run_video_loop(make_process(), video_path, "yolo", max_frames, max_side, line)
+            else:
+                st.caption("Select Video as the input source to process a video file.")
+            run_live_webcam(make_process(), "y", max_side, line)

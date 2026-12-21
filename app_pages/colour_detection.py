@@ -166,77 +166,98 @@ def render(inp):
     annotated = ui.draw_boxes(img, ui.classical_items(dets))
     stages["Drawing"] = (time.perf_counter() - t1) * 1000
     ms = (t1 - t0) * 1000
-
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        ui.image_card(annotated, "Detection results", input_caption)
-        download_png(annotated, "colour_detection.png", "dl_cl")
-    with right:
-        results_panel(dets, ms, "classical", stages)
-
-    ui.section_header("Pick a colour", "Click an object in the image to set a custom HSV range around its "
-                                       "colour. The detection mode switches to Custom HSV range.")
-    p1, p2 = st.columns([3, 2], gap="large")
-    with p1, ui.card_container():
-        try:
-            from streamlit_image_coordinates import streamlit_image_coordinates
-        except ImportError:
-            streamlit_image_coordinates = None
-            st.caption("Install streamlit-image-coordinates to enable clicking on the image.")
-        click = (streamlit_image_coordinates(bgr_to_rgb(img), width="stretch", key="pick_click", cursor="crosshair")
-                 if streamlit_image_coordinates else None)
-    with p2:
-        tol = st.slider("Hue tolerance (+- levels)", 3, 30, 10, key="pick_tol")
-        if click and click.get("unix_time") != st.session_state.get("pick_done"):
-            st.session_state["pick_done"] = click.get("unix_time")
-            sx, sy = img.shape[1] / click["width"], img.shape[0] / click["height"]
-            x, y = int(click["x"] * sx), int(click["y"] * sy)
-            patch = img[max(y - 4, 0):y + 5, max(x - 4, 0):x + 5].reshape(-1, 3)
-            st.session_state["pick_result"] = (x, y, pick_colour(np.median(patch, axis=0), tol))
-            st.rerun()
-        if "pick_result" in st.session_state:
-            x, y, (h, s_, v) = st.session_state["pick_result"]
-            ui.kv_card("Picked colour", [("Pixel", f"({x}, {y})"), ("Hue", h), ("Saturation", s_), ("Value", v),
-                                         ("Range set", f"H {st.session_state.cl_hmin} to {st.session_state.cl_hmax}")])
-        else:
-            ui.note("No colour picked yet. The median of a 9 x 9 patch around the click is used.")
-
-    ui.section_header("Segmentation masks", "Binary masks after thresholding and morphology. White pixels belong "
-                                            "to the selected colour.")
-    combined = np.zeros(img.shape[:2], np.uint8)
+    combined = np.zeros(img.shape[:2], np.uint8)  # all colour masks together
     for name, m in masks.items():
         if name != "raw":
             combined |= m
-    shown = [("Masked image", cv2.bitwise_and(img, img, mask=combined))] + \
-            [(f"Mask: {n}", m) for n, m in list(masks.items())[:3]]
-    for col, (title, m) in zip(st.columns(4), shown):
-        ui.image_card(m, title, target=col)
 
-    ui.section_header("Morphology explorer", "The selected mask under each morphological operation "
-                                             "(kernel and iterations are set in the sidebar).")
-    if m_name and m_name in masks:
-        ops = ["erosion", "dilation", "opening", "closing", "gradient"]
-        for col, op in zip(st.columns(len(ops)), ops):
-            ui.image_card(cd.morph(masks[m_name], op, m_k, m_it), op.capitalize(),
-                          f"{int((cd.morph(masks[m_name], op, m_k, m_it) > 0).mean() * 100)}% white", target=col)
-    else:
-        ui.note("Select at least one colour to use the morphology explorer.")
+    tab_res, tab_pick, tab_masks, tab_video = st.tabs(["Result", "Pick a colour", "Masks and morphology",
+                                                       "Video and webcam"])
+    with tab_res:
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            view = st.segmented_control("View", ["Detections", "Compare with original", "Mask"],
+                                        default="Detections", key="cl_view", label_visibility="collapsed")
+            if view == "Compare with original":
+                with ui.card_container():
+                    ui.before_after_slider(img, annotated, 600, "Original", "Detections")
+                    st.caption("Drag the divider (or use the arrow keys) to compare.")
+            elif view == "Mask":
+                ui.image_card(combined, "Segmentation mask", input_caption,
+                              "White pixels passed the HSV thresholds and the morphological cleaning.")
+            else:
+                ui.image_card(annotated, "Detection results", input_caption)
+            download_png(annotated, "colour_detection.png", "dl_cl")
+        with right:
+            if not dets:
+                ui.note("No objects found. Try lower S min and V min, switch on adaptive thresholds, or reduce the "
+                        "minimum area in the sidebar.")
+            results_panel(dets, ms, "classical", stages)
 
-    ui.section_header("Real-time tracking", "Detection and tracking (Kalman filter or centroid, chosen in the "
-                                            "sidebar) with motion trails on a video or the live webcam.")
-    with ui.card_container():
-        def process(frame, tracker):
-            d, _ = run_classical(frame, cfg, tracker)
-            out = ui.draw_boxes(frame, ui.classical_items(d))
-            tracker.draw_trails(out)
-            return out, d
-        line = line_settings("cl")
-        if source == "Video":
-            if st.button("Process video with tracking", key="cl_video"):
-                tracker = new_tracker(cfg)
-                with st.spinner("Processing video"):
-                    run_video_loop(lambda f: process(f, tracker), video_path, "classical", max_frames, max_side, line)
+    with tab_pick:
+        ui.section_header("Pick a colour", "Click an object in the image to set a custom HSV range around its "
+                                           "colour. The detection mode switches to Custom HSV range.")
+        p1, p2 = st.columns([3, 2], gap="large")
+        with p1, ui.card_container():
+            try:
+                from streamlit_image_coordinates import streamlit_image_coordinates
+            except ImportError:
+                streamlit_image_coordinates = None
+                st.caption("Install streamlit-image-coordinates to enable clicking on the image.")
+            click = (streamlit_image_coordinates(bgr_to_rgb(img), width="stretch", key="pick_click",
+                                                 cursor="crosshair") if streamlit_image_coordinates else None)
+        with p2:
+            tol = st.slider("Hue tolerance (+- levels)", 3, 30, 10, key="pick_tol")
+            if click and click.get("unix_time") != st.session_state.get("pick_done"):
+                st.session_state["pick_done"] = click.get("unix_time")
+                sx, sy = img.shape[1] / click["width"], img.shape[0] / click["height"]
+                x, y = int(click["x"] * sx), int(click["y"] * sy)
+                patch = img[max(y - 4, 0):y + 5, max(x - 4, 0):x + 5].reshape(-1, 3)
+                st.session_state["pick_result"] = (x, y, pick_colour(np.median(patch, axis=0), tol))
+                st.rerun()
+            if "pick_result" in st.session_state:
+                x, y, (h, s_, v) = st.session_state["pick_result"]
+                ui.kv_card("Picked colour", [("Pixel", f"({x}, {y})"), ("Hue", h), ("Saturation", s_), ("Value", v),
+                                             ("Range set",
+                                              f"H {st.session_state.cl_hmin} to {st.session_state.cl_hmax}")])
+            else:
+                ui.note("No colour picked yet. The median of a 9 x 9 patch around the click is used.")
+
+    with tab_masks:
+        ui.section_header("Segmentation masks", "Binary masks after thresholding and morphology. White pixels "
+                                                "belong to the selected colour.")
+        shown = [("Masked image", cv2.bitwise_and(img, img, mask=combined))] + \
+                [(f"Mask: {n}", m) for n, m in list(masks.items())[:3]]
+        for col, (title, m) in zip(st.columns(4), shown):
+            ui.image_card(m, title, target=col)
+
+        ui.section_header("Morphology explorer", "The selected mask under each morphological operation "
+                                                 "(kernel and iterations are set in the sidebar).")
+        if m_name and m_name in masks:
+            ops = ["erosion", "dilation", "opening", "closing", "gradient"]
+            for col, op in zip(st.columns(len(ops)), ops):
+                result = cd.morph(masks[m_name], op, m_k, m_it)
+                ui.image_card(result, op.capitalize(), f"{int((result > 0).mean() * 100)}% white", target=col)
         else:
-            st.caption("Select Video as the input source to process a video file.")
-        live_tracker = new_tracker(cfg)
-        run_live_webcam(lambda f: process(f, live_tracker), "cl", max_side, line)
+            ui.note("Select at least one colour to use the morphology explorer.")
+
+    with tab_video:
+        ui.section_header("Real-time tracking", "Detection and tracking (Kalman filter or centroid, chosen in the "
+                                                "sidebar) with motion trails on a video or the live webcam.")
+        with ui.card_container():
+            def process(frame, tracker):
+                d, _ = run_classical(frame, cfg, tracker)
+                out = ui.draw_boxes(frame, ui.classical_items(d))
+                tracker.draw_trails(out)
+                return out, d
+            line = line_settings("cl")
+            if source == "Video":
+                if st.button("Process video with tracking", key="cl_video"):
+                    tracker = new_tracker(cfg)
+                    with st.spinner("Processing video"):
+                        run_video_loop(lambda f: process(f, tracker), video_path, "classical", max_frames, max_side,
+                                       line)
+            else:
+                st.caption("Select Video as the input source to process a video file.")
+            live_tracker = new_tracker(cfg)
+            run_live_webcam(lambda f: process(f, live_tracker), "cl", max_side, line)

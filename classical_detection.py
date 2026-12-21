@@ -312,8 +312,9 @@ def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min:
         detections = filter_clutter(detections, img_bgr, **params)
     if timings is not None:
         timings.update({"Blur + HSV conversion": t_pre * 1000, "Thresholding": t_thr * 1000,
-                        "Morphology": t_morph * 1000, "Contours + shape": t_cont * 1000,
-                        "Clutter filter": (clock() - t1) * 1000})
+                        "Morphology": t_morph * 1000, "Contours + shape": t_cont * 1000})
+        if clutter_filter:
+            timings["Clutter filter"] = (clock() - t1) * 1000
     return detections, masks
 
 

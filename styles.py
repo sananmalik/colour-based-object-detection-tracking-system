@@ -81,6 +81,17 @@ section[data-testid="stSidebar"] .block-container {{ padding-top: 1rem; }}
 .hero .subtitle {{ font-size: 1.0rem; color: #B7BED0; margin-top: 6px; }}
 .hero .meta {{ font-size: .85rem; color: {MUTED}; margin-top: 8px; }}
 
+/* slim context bar on every page except Home */
+.ctx {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+        padding: 0 0 14px 0; margin-bottom: 18px; border-bottom: 1px solid {BORDER}; }}
+.ctx-t {{ font-size: .86rem; font-weight: 600; color: #B7BED0; }}
+.ctx-c {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+.chip {{ font-size: .78rem; color: {TEXT}; background: {CARD_BG}; border: 1px solid {BORDER};
+         border-radius: 999px; padding: 3px 11px; white-space: nowrap; }}
+.chip .cl {{ color: {MUTED}; margin-right: 6px; }}
+.sb-foot {{ font-size: .74rem; color: {MUTED}; line-height: 1.6; margin-top: 26px; padding-top: 12px;
+            border-top: 1px solid {BORDER}; }}
+
 .page-head {{ margin: 0 0 20px 0; }}
 .page-head h2 {{ font-size: 1.45rem; font-weight: 700; margin: 0; padding: 0; }}
 .page-head p {{ color: {MUTED}; margin: 4px 0 0 0; font-size: .95rem; }}
@@ -144,6 +155,16 @@ table.tbl th.num {{ text-align: right; }}
 table.tbl .pal {{ white-space: nowrap; display: inline-block; }}
 table.tbl .mono {{ font-family: 'JetBrains Mono', monospace; font-size: .8rem; white-space: nowrap; }}
 table.tbl tr:last-child td {{ border-bottom: none; }}
+table.tbl.nowrap td {{ white-space: nowrap; }}
+.best {{ color: {ACCENT}; font-weight: 700; }}
+
+/* stage timing bar */
+.stagebar {{ display: flex; height: 14px; border-radius: 7px; overflow: hidden; margin: 8px 0 14px 0;
+             background: rgba(255,255,255,0.06); }}
+.stagebar .seg {{ height: 100%; min-width: 2px; }}
+.stagebar .seg + .seg {{ border-left: 2px solid {BG}; }}
+.kv.kv3 {{ grid-template-columns: 1fr auto 3.2em; font-size: .84rem; row-gap: 6px; }}
+.kv .pct {{ color: {MUTED}; }}
 table.tbl tr:hover td {{ background: rgba(255,255,255,0.025); }}
 
 /* pipeline diagram */
@@ -177,6 +198,18 @@ table.tbl tr:hover td {{ background: rgba(255,255,255,0.025); }}
 .stButton > button p, .stDownloadButton > button p {{ font-weight: 700; }}
 
 [data-testid="stPlotlyChart"] {{ background: transparent; }}
+
+/* tabs: plain text labels, accent underline on the active tab */
+.stTabs [data-baseweb="tab-list"] {{ gap: 22px; border-bottom: 1px solid {BORDER}; }}
+.stTabs [data-baseweb="tab"] {{ padding: 8px 2px; background: transparent; }}
+.stTabs [data-baseweb="tab"] p {{ font-size: .92rem; font-weight: 500; color: {MUTED}; }}
+.stTabs [aria-selected="true"] p {{ color: {TEXT}; font-weight: 600; }}
+.stTabs [data-baseweb="tab-highlight"] {{ background-color: {ACCENT}; height: 2px; }}
+.stTabs [data-baseweb="tab-border"] {{ display: none; }}
+.stTabs [data-baseweb="tab-panel"] {{ padding-top: 18px; }}
+
+/* segmented control (view switcher) */
+[data-testid="stButtonGroup"] button {{ border-radius: 8px; }}
 [data-testid="stFileUploaderDropzone"] {{ background: rgba(255,255,255,0.03); border-radius: 10px; }}
 
 /* ---------- responsive (1366x768 laptops / projectors) ---------- */

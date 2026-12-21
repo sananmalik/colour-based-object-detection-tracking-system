@@ -55,6 +55,44 @@ def hero(title, subtitle, meta):
                 unsafe_allow_html=True)
 
 
+def context_bar(title, chips):
+    """Slim bar at the top of every page except Home: project title left, input details right.
+
+    chips: list of (label, value), e.g. [("Input", "Fruits (photo)"), ("Size", "512 x 480 px")].
+    """
+    items = "".join(f'<span class="chip"><span class="cl">{_e(k)}</span>{_e(v)}</span>' for k, v in chips)
+    st.markdown(f'<div class="ctx"><div class="ctx-t">{_e(title)}</div><div class="ctx-c">{items}</div></div>',
+                unsafe_allow_html=True)
+
+
+def sidebar_footer(lines):
+    """Small text at the bottom of the sidebar (team and course)."""
+    st.sidebar.markdown('<div class="sb-foot">' + "<br>".join(_e(t) for t in lines) + "</div>",
+                        unsafe_allow_html=True)
+
+
+STAGE_COLOURS = ["#00D4FF", "#257de0", "#00b894", "#f2a600", "#f47230", "#ee7fac", "#9aa0a6"]
+
+
+def stage_bar(stages, title="Time per stage", target=None):
+    """One horizontal bar split into the pipeline stages (width = share of the time), with a legend.
+
+    stages: {stage name: milliseconds}, in pipeline order.
+    """
+    total = sum(stages.values()) or 1e-9
+    segs, rows = "", ""
+    for i, (name, ms) in enumerate(stages.items()):
+        col = STAGE_COLOURS[i % len(STAGE_COLOURS)]
+        share = 100 * ms / total
+        segs += f'<div class="seg" style="width:{share:.2f}%;background:{col}" title="{_e(name)}: {ms:.2f} ms"></div>'
+        rows += (f'<div class="k"><span class="swatch" style="background:{col}"></span>{_e(name)}</div>'
+                 f'<div class="v">{ms:.2f} ms</div><div class="v pct">{share:.0f}%</div>')
+    (target or st).markdown(
+        f'<div class="card"><h4>{_e(title)}</h4><div class="stagebar">{segs}</div>'
+        f'<div class="kv kv3">{rows}<div class="k"><b>Total</b></div><div class="v"><b>{total:.2f} ms</b></div>'
+        f'<div class="v pct"></div></div></div>', unsafe_allow_html=True)
+
+
 def page_header(title, description):
     """Page title with a one-line description."""
     st.markdown(f'<div class="page-head"><h2>{_e(title)}</h2><p>{_e(description)}</p></div>',
@@ -140,8 +178,12 @@ def kv_card(title, rows, target=None):
                             unsafe_allow_html=True)
 
 
-def html_table(rows, columns, numeric=(), html_cols=(), title=None, target=None, scroll=False):
-    """Render a list of dicts as a styled table inside a card (scroll=True caps the height)."""
+def html_table(rows, columns, numeric=(), html_cols=(), title=None, target=None, scroll=False, nowrap=False):
+    """Render a list of dicts as a styled table inside a card.
+
+    scroll=True caps the height; nowrap=True keeps every cell on one line
+    (the table scrolls sideways instead), for short values such as labels and numbers.
+    """
     if not rows:
         return
     head = "".join(f'<th class="{"num" if c in numeric else ""}">{_e(c)}</th>' for c in columns)
@@ -155,8 +197,14 @@ def html_table(rows, columns, numeric=(), html_cols=(), title=None, target=None,
         body += f"<tr>{cells}</tr>"
     t = f"<h4>{_e(title)}</h4>" if title else ""
     wrap = "tbl-wrap scroll" if scroll else "tbl-wrap"
-    (target or st).markdown(f'<div class="card">{t}<div class="{wrap}"><table class="tbl"><thead><tr>{head}'
+    cls = "tbl nowrap" if nowrap else "tbl"
+    (target or st).markdown(f'<div class="card">{t}<div class="{wrap}"><table class="{cls}"><thead><tr>{head}'
                             f'</tr></thead><tbody>{body}</tbody></table></div></div>', unsafe_allow_html=True)
+
+
+def best(text):
+    """Mark a table cell as the best value of its row (bold, accent colour). Use with html_cols."""
+    return f'<span class="best">{_e(text)}</span>'
 
 
 def pipeline_diagram(steps):
@@ -232,7 +280,7 @@ def before_after_slider(before, after, width=860, label_before="Before", label_a
     doc = f"""
 <style>
   body {{ margin: 0; background: transparent; font-family: Inter, system-ui, sans-serif; }}
-  .ba {{ position: relative; width: 100%; max-width: {width}px; aspect-ratio: {w} / {h};
+  .ba {{ position: relative; width: 100%; max-width: {width}px; aspect-ratio: {w} / {h}; margin: 0 auto;
          border-radius: 10px; overflow: hidden; cursor: ew-resize; user-select: none; touch-action: none; }}
   .ba img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
              pointer-events: none; }}
@@ -325,33 +373,50 @@ def _label_bg(bgr):
     return bgr
 
 
+def _overlaps(r, others):
+    """True if rectangle r = (x1, y1, x2, y2) overlaps any rectangle in others."""
+    return any(r[0] < o[2] and o[0] < r[2] and r[1] < o[3] and o[1] < r[3] for o in others)
+
+
 def draw_boxes(img, items, centroids=True):
     """Draw clean detection boxes.
 
     items: list of dicts with box=(x1, y1, x2, y2), colour (name), label, conf (0-1 or None),
            optional centroid. The box uses the detected colour; the label sits on a filled
            background with white text; confidence is shown as a percentage.
+    All boxes are drawn first and the labels second, so no box line crosses a label. Each label
+    goes to the first free place: above the box, inside its top edge, below it, or another corner.
     """
     out = img.copy()
     h, w = out.shape[:2]
     scale = max(0.42, min(w, h) / 1100)
     thick = max(2, int(round(min(w, h) / 260)))
     font = cv2.FONT_HERSHEY_DUPLEX
-    for it in items:
+    pad = 5
+    for it in items:  # pass 1: boxes and centroids
         x1, y1, x2, y2 = [int(v) for v in it["box"]]
         col = DRAW_COLOURS.get(it.get("colour"), (255, 212, 0))
         _rounded_rect(out, (x1, y1), (x2, y2), col, thick, 6)
-        text = it["label"] + (f"  {it['conf'] * 100:.0f}%" if it.get("conf") is not None else "")
-        (tw, th), base = cv2.getTextSize(text, font, scale, 1)
-        pad = 5
-        ly2 = y1 - 2 if y1 - th - 2 * pad - 2 >= 0 else y1 + th + 2 * pad
-        ly1 = ly2 - th - 2 * pad
-        lx2 = min(x1 + tw + 2 * pad, w - 1)
-        _rounded_rect(out, (x1, ly1), (lx2, ly2), _label_bg(col), -1, 5)
-        cv2.putText(out, text, (x1 + pad, ly2 - pad), font, scale, (255, 255, 255), 1, cv2.LINE_AA)
         if centroids and it.get("centroid"):
             cv2.circle(out, it["centroid"], thick + 2, (255, 255, 255), -1, cv2.LINE_AA)
             cv2.circle(out, it["centroid"], thick + 2, col, 1, cv2.LINE_AA)
+    placed = []
+    for it in items:  # pass 2: labels
+        x1, y1, x2, y2 = [int(v) for v in it["box"]]
+        col = DRAW_COLOURS.get(it.get("colour"), (255, 212, 0))
+        text = it["label"] + (f"  {it['conf'] * 100:.0f}%" if it.get("conf") is not None else "")
+        (tw, th), _ = cv2.getTextSize(text, font, scale, 1)
+        lw, lh = tw + 2 * pad, th + 2 * pad
+        lx = min(max(x1, 0), max(w - lw - 1, 0))
+        rx = min(max(x2 - lw, 0), max(w - lw - 1, 0))  # right-aligned with the box
+        # above, inside the top edge, below, inside top-right, inside bottom-left
+        candidates = [(lx, y1 - lh - 2), (lx, y1 + thick), (lx, y2 + 2), (rx, y1 + thick), (lx, y2 - lh - thick)]
+        options = [(cx, cy, cx + lw, cy + lh) for cx, cy in candidates if 0 <= cy and cy + lh < h]
+        rect = next((r for r in options if not _overlaps(r, placed)), options[0] if options else
+                    (lx, max(y1, 0), lx + lw, max(y1, 0) + lh))
+        placed.append(rect)
+        _rounded_rect(out, rect[:2], rect[2:], _label_bg(col), -1, 5)
+        cv2.putText(out, text, (rect[0] + pad, rect[3] - pad), font, scale, (255, 255, 255), 1, cv2.LINE_AA)
     return out
 
 

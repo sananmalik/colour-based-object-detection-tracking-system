@@ -42,12 +42,13 @@ page = st.sidebar.radio("Navigation", PAGES, key="nav", label_visibility="collap
 ui.sidebar_label("Settings")
 with st.sidebar.expander("Input source", expanded=True):
     source = st.radio("Source", ["Sample images", "Upload image", "Webcam", "Video"], label_visibility="collapsed")
-    img, video_path = None, None
+    img, video_path, input_name = None, None, source
     if source == "Sample images":
         samples = {"Fruits (photo)": "fruits.jpg", "Street scene with bus (photo)": "bus.jpg",
                    "Football players (photo)": "zidane.jpg", "Baboon (photo)": "baboon.jpg",
                    "Coloured shapes (synthetic)": "__shapes__", "Cluttered scene (synthetic)": "__clutter__"}
-        key = samples[st.selectbox("Sample image", list(samples))]
+        input_name = st.selectbox("Sample image", list(samples))
+        key = samples[input_name]
     elif source == "Upload image":
         upload = st.file_uploader("Upload image", type=["jpg", "jpeg", "png", "bmp", "webp"])
     elif source == "Webcam":
@@ -75,6 +76,7 @@ if source == "Sample images":
             ev._real_images()  # copies the Ultralytics sample images if the package is installed
         img = load_image(path, max_side) if path.exists() else make_test_image()
 elif source == "Upload image" and upload is not None:
+    input_name = upload.name
     try:
         img = load_image_from_bytes(upload.getvalue(), max_side)
     except ValueError:
@@ -85,6 +87,7 @@ elif source == "Webcam" and shot is not None:
     except ValueError:
         st.error("The camera photo could not be read. Please take the photo again.")
 elif source == "Video":
+    input_name = video_upload.name if video_upload is not None else "Test video (synthetic)"
     if video_upload is not None:
         tmp = Path(tempfile.gettempdir()) / f"upload_{video_upload.name}"
         tmp.write_bytes(video_upload.getvalue())
@@ -102,8 +105,14 @@ if img is not None and condition != "normal":
 # ===========================================================================
 # Header
 # ===========================================================================
-ui.hero(PROJECT_TITLE, SUBTITLE,
-        f"{', '.join(n for n, _ in TEAM)}  |  {CLASS_NAME}  |  {COURSE}  |  Instructor: {INSTRUCTOR}")
+if page == "Home":
+    ui.hero(PROJECT_TITLE, SUBTITLE,
+            f"{', '.join(n for n, _ in TEAM)}  |  {CLASS_NAME}  |  {COURSE}  |  Instructor: {INSTRUCTOR}")
+elif img is not None and page != "About":  # slim bar: which input every result on this page belongs to
+    ui.context_bar(PROJECT_TITLE, [("Input", input_name), ("Size", f"{img.shape[1]} x {img.shape[0]} px"),
+                                   ("Lighting", condition)])
+else:
+    ui.context_bar(PROJECT_TITLE, [])
 
 if img is None and page != "About":
     ui.page_header(page, "No input image is selected.")
@@ -123,3 +132,4 @@ RENDER = {"Home": home.render, "Colour Spaces": colour_spaces.render, "Enhanceme
           "Colour Detection": colour_detection.render, "YOLO Detection": yolo_page.render,
           "Comparison": comparison.render, "About": about.render}
 RENDER[page](inp)
+ui.sidebar_footer([", ".join(n for n, _ in TEAM), f"{CLASS_NAME}, {COURSE}", f"Instructor: {INSTRUCTOR}"])

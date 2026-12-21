@@ -72,7 +72,9 @@ def test_line_counting_experiment_runs():
 def test_classical_stage_timings():
     t = {}
     cd.detect_colours(make_test_image(), timings=t)
-    assert set(t) == {"Blur + HSV conversion", "Thresholding", "Morphology", "Contours + shape", "Clutter filter"}
+    assert set(t) == {"Blur + HSV conversion", "Thresholding", "Morphology", "Contours + shape"}
+    cd.detect_colours(make_test_image(), clutter_filter=True, timings=t)
+    assert "Clutter filter" in t
     assert all(v >= 0 for v in t.values())
     t2 = {}
     cd.detect_custom_range(make_test_image(), (0, 100, 70), (9, 255, 255), timings=t2)
