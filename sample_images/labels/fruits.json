@@ -1,0 +1,13 @@
+{
+  "image": "fruits.jpg",
+  "note": "Hand-labelled by reading box corners off a coordinate grid (approximate, +-5 px). Pixel coordinates in the original 512 x 480 image.",
+  "objects": [
+    {"name": "orange slice", "colour": "orange", "bbox": [72, 42, 274, 432]},
+    {"name": "orange (top left)", "colour": "orange", "bbox": [0, 0, 150, 98]},
+    {"name": "banana", "colour": "yellow", "bbox": [0, 98, 155, 182]},
+    {"name": "lime", "colour": "green", "bbox": [325, 120, 187, 180]},
+    {"name": "lemon", "colour": "yellow", "bbox": [318, 247, 194, 233]},
+    {"name": "kiwi", "colour": "green", "bbox": [0, 272, 122, 208]},
+    {"name": "red cabbage", "colour": "purple", "bbox": [103, 0, 409, 125]}
+  ]
+}

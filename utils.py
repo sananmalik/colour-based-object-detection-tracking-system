@@ -12,6 +12,8 @@ returns BGR (OpenCV convention) unless its name says otherwise; convert with
 `bgr_to_rgb()` only at the moment of displaying.
 """
 
+from __future__ import annotations
+
 import time
 from pathlib import Path
 
@@ -26,7 +28,7 @@ OUTPUT_DIR = PROJECT_ROOT / "outputs"
 # ---------------------------------------------------------------------------
 # Loading / saving / conversion
 # ---------------------------------------------------------------------------
-def load_image(path, max_side=800):
+def load_image(path: str | Path, max_side: int | None = 800) -> np.ndarray:
     """Read an image from disk as BGR uint8 and shrink it if it is very large."""
     img = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if img is None:
@@ -34,7 +36,7 @@ def load_image(path, max_side=800):
     return resize_keep_aspect(img, max_side)
 
 
-def load_image_from_bytes(data, max_side=800):
+def load_image_from_bytes(data: bytes, max_side: int | None = 800) -> np.ndarray:
     """Decode an uploaded file (bytes, e.g. from Streamlit's file_uploader)."""
     arr = np.frombuffer(data, dtype=np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
@@ -43,7 +45,7 @@ def load_image_from_bytes(data, max_side=800):
     return resize_keep_aspect(img, max_side)
 
 
-def save_image(img_bgr, path):
+def save_image(img_bgr: np.ndarray, path: str | Path) -> Path:
     """Save a BGR image, creating the parent folder if needed."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -51,7 +53,7 @@ def save_image(img_bgr, path):
     return path
 
 
-def image_to_png_bytes(img_bgr):
+def image_to_png_bytes(img_bgr: np.ndarray) -> bytes:
     """Encode a BGR (or grayscale) image to PNG bytes (for st.download_button)."""
     ok, buf = cv2.imencode(".png", img_bgr)
     if not ok:
@@ -59,14 +61,14 @@ def image_to_png_bytes(img_bgr):
     return buf.tobytes()
 
 
-def bgr_to_rgb(img):
+def bgr_to_rgb(img: np.ndarray) -> np.ndarray:
     """Convert BGR -> RGB for display. Grayscale images are returned unchanged."""
     if img.ndim == 2:
         return img
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 
-def resize_keep_aspect(img, max_side=800):
+def resize_keep_aspect(img: np.ndarray, max_side: int | None = 800) -> np.ndarray:
     """Downscale so the longest side is <= max_side (keeps aspect ratio)."""
     h, w = img.shape[:2]
     scale = max_side / max(h, w)
@@ -75,7 +77,7 @@ def resize_keep_aspect(img, max_side=800):
     return cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
 
 
-def ensure_uint8(img):
+def ensure_uint8(img: np.ndarray) -> np.ndarray:
     """Clip any numeric array to [0, 255] and cast to uint8."""
     return np.clip(img, 0, 255).astype(np.uint8)
 
@@ -83,7 +85,7 @@ def ensure_uint8(img):
 # ---------------------------------------------------------------------------
 # Webcam
 # ---------------------------------------------------------------------------
-def grab_webcam_frame(camera_index=0):
+def grab_webcam_frame(camera_index: int = 0) -> np.ndarray | None:
     """Capture a single frame from the webcam (returns None if no camera)."""
     cap = cv2.VideoCapture(camera_index)
     if not cap.isOpened():
@@ -98,10 +100,65 @@ def grab_webcam_frame(camera_index=0):
     return frame
 
 
+class ThreadedCapture:
+    """Improvement 11: read webcam frames in a background thread.
+
+    cv2.VideoCapture.read() waits for the camera's next frame (about 33 ms at
+    30 FPS). In a simple loop that wait is added to the processing time. Here
+    a separate thread keeps reading and stores only the NEWEST frame, so the
+    processing loop never waits for the camera and never works on old frames.
+    Same interface as cv2.VideoCapture: isOpened(), read(), release().
+    """
+
+    def __init__(self, source: int | str = 0):
+        import threading
+        self.cap = cv2.VideoCapture(source)
+        self._frame = None
+        self._new = False
+        self._lock = threading.Lock()
+        self._running = self.cap.isOpened()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        if self._running:
+            self._thread.start()
+
+    def _loop(self) -> None:
+        while self._running:
+            ok, frame = self.cap.read()
+            if not ok:
+                self._running = False
+                break
+            with self._lock:
+                self._frame, self._new = frame, True
+
+    def isOpened(self) -> bool:  # noqa: N802 - same name as cv2.VideoCapture
+        """True if the camera or file was opened."""
+        return self.cap.isOpened()
+
+    @property
+    def running(self) -> bool:
+        """False once the camera stopped delivering frames."""
+        return self._running
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        """(True, newest frame) if a frame arrived since the last call, else (False, None)."""
+        with self._lock:
+            if not self._new:
+                return False, None
+            self._new = False
+            return True, self._frame.copy()
+
+    def release(self) -> None:
+        """Stop the reader thread and close the source."""
+        self._running = False
+        if self._thread.is_alive():
+            self._thread.join(timeout=1.0)
+        self.cap.release()
+
+
 # ---------------------------------------------------------------------------
 # Timing helpers (used for "from scratch vs OpenCV" and FPS comparisons)
 # ---------------------------------------------------------------------------
-def time_function(func, *args, repeats=5, **kwargs):
+def time_function(func, *args, repeats: int = 5, **kwargs) -> tuple:
     """Run func several times; return (last_result, average_time_in_ms)."""
     result = func(*args, **kwargs)  # warm-up run (not timed)
     start = time.perf_counter()
@@ -114,12 +171,13 @@ def time_function(func, *args, repeats=5, **kwargs):
 class FPSCounter:
     """Smoothed frames-per-second counter for video loops."""
 
-    def __init__(self, smoothing=0.9):
+    def __init__(self, smoothing: float = 0.9):
         self.smoothing = smoothing
         self.fps = 0.0
         self._last = None
 
-    def tick(self):
+    def tick(self) -> float:
+        """Call once per frame; returns the smoothed frames-per-second value."""
         now = time.perf_counter()
         if self._last is not None:
             inst = 1.0 / max(now - self._last, 1e-6)
@@ -131,7 +189,7 @@ class FPSCounter:
 # ---------------------------------------------------------------------------
 # Synthetic test image (useful when no camera / photo is available)
 # ---------------------------------------------------------------------------
-def make_test_image(width=640, height=480):
+def make_test_image(width: int = 640, height: int = 480) -> np.ndarray:
     """Create a BGR image with coloured shapes on a light background.
 
     Contains red, green, blue, yellow, orange and purple circles, squares and
@@ -160,7 +218,7 @@ def make_test_image(width=640, height=480):
     return img
 
 
-def get_default_image():
+def get_default_image() -> np.ndarray:
     """Return the bundled 'fruits.jpg' sample, or a synthetic image if missing."""
     path = SAMPLE_DIR / "fruits.jpg"
     if path.exists():
@@ -180,7 +238,7 @@ DRAW_COLOURS = {
 }
 
 
-def hsv_to_colour_name(h, s, v):
+def hsv_to_colour_name(h: float, s: float, v: float) -> str:
     """Name a single HSV colour (OpenCV ranges: H 0-179, S/V 0-255).
 
     Achromatic colours are decided first from S and V (hue is meaningless
@@ -208,17 +266,85 @@ def hsv_to_colour_name(h, s, v):
     return "pink"
 
 
-def bgr_to_colour_name(bgr):
-    """Name a single BGR colour, e.g. bgr_to_colour_name((0, 0, 255)) -> 'red'."""
-    pixel = np.uint8([[bgr]])
+def bgr_to_colour_name(bgr: tuple | np.ndarray, method: str = "hsv") -> str:
+    """Name a single BGR colour, e.g. bgr_to_colour_name((0, 0, 255)) -> 'red'.
+
+    method = "hsv" (hue bands, the original rule) or "lab" (nearest reference
+    colour in CIELAB, improvement 5).
+    """
+    if method == "lab":
+        return lab_colour_name(bgr)
+    pixel = np.uint8([[np.clip(bgr, 0, 255)]])
     h, s, v = cv2.cvtColor(pixel, cv2.COLOR_BGR2HSV)[0, 0]
     return hsv_to_colour_name(h, s, v)
 
 
 # ---------------------------------------------------------------------------
+# Improvement 5: colour naming by distance in CIELAB
+# ---------------------------------------------------------------------------
+# CIELAB is designed so that equal distances look like roughly equal colour
+# differences to a human (L = lightness, a = green-red, b = blue-yellow).
+# A colour is named after the NEAREST reference colour (Euclidean distance).
+#
+# Two changes make the names stable under lighting:
+#   1. Lightness gets a small weight (0.35): dark red and light red are both red.
+#   2. Darkening (shadow, low light) shrinks a and b together with L, which
+#      would turn orange into "brown". For dark colours (L < 60) a and b are
+#      therefore scaled up by 60 / L, i.e. compared as if the colour were lit
+#      normally. Bright colours are left unchanged.
+# Colours whose (scaled) chroma C = sqrt(a^2 + b^2) is low are named
+# white / gray / black from L alone, because their hue is meaningless.
+# Reference colours are typical sRGB values of each colour name (RGB order).
+LAB_REFERENCES_RGB = {
+    "red": [(200, 30, 35), (150, 20, 25), (235, 80, 80)],
+    "orange": [(245, 130, 30), (230, 100, 20)],
+    "yellow": [(240, 220, 50), (220, 190, 40)],
+    "green": [(50, 160, 60), (30, 110, 40), (120, 200, 90)],
+    "cyan": [(40, 190, 200)],
+    "blue": [(30, 80, 200), (20, 40, 130), (80, 140, 230)],
+    "purple": [(130, 50, 160), (90, 30, 110)],
+    "pink": [(240, 120, 180)],
+    "brown": [(120, 70, 30)],
+}
+LAB_L_WEIGHT = 0.35
+LAB_ACHROMATIC_CHROMA = 14.0
+LAB_REFERENCE_L = 60.0
+
+
+def bgr_to_lab(bgr: tuple | np.ndarray) -> np.ndarray:
+    """Convert BGR colour(s) (0-255) to CIELAB with L in 0-100, a and b in about -128..127."""
+    arr = np.asarray(bgr, np.float32).reshape(-1, 1, 3) / 255.0
+    return cv2.cvtColor(arr, cv2.COLOR_BGR2LAB).reshape(-1, 3)
+
+
+def _lighting_normalised(lab: np.ndarray) -> np.ndarray:
+    """(weighted L, a, b) with dark colours' a and b scaled up to L = 60 (see notes above)."""
+    lab = np.atleast_2d(lab).astype(np.float32)
+    scale = np.maximum(1.0, LAB_REFERENCE_L / np.maximum(lab[:, 0], 8.0))
+    weighted_l = LAB_L_WEIGHT * np.maximum(lab[:, 0], LAB_REFERENCE_L)
+    return np.column_stack([weighted_l, lab[:, 1:] * scale[:, None]])
+
+
+_REF_NAMES = [n for n, cols in LAB_REFERENCES_RGB.items() for _ in cols]
+_REF_NORM = _lighting_normalised(bgr_to_lab([c[::-1] for cols in LAB_REFERENCES_RGB.values() for c in cols]))
+
+
+def lab_colour_name(bgr: tuple | np.ndarray) -> str:
+    """Name a BGR colour by its nearest reference colour in (lighting-normalised) CIELAB."""
+    lab = bgr_to_lab(bgr)[0]
+    if lab[0] < 6:
+        return "black"
+    v = _lighting_normalised(lab)[0]
+    if float(np.hypot(v[1], v[2])) < LAB_ACHROMATIC_CHROMA:
+        return "black" if lab[0] < 25 else ("white" if lab[0] > 85 else "gray")
+    return _REF_NAMES[int(np.argmin(((_REF_NORM - v) ** 2).sum(axis=1)))]
+
+
+# ---------------------------------------------------------------------------
 # Synthetic test video (moving coloured balls) for tracking / evaluation
 # ---------------------------------------------------------------------------
-def make_test_video(path=None, n_frames=150, width=640, height=480, fps=25):
+def make_test_video(path: str | Path | None = None, n_frames: int = 150, width: int = 640, height: int = 480,
+                    fps: int = 25) -> Path:
     """Write (and return the path of) an .mp4 with 3 coloured balls moving on a
     textured background. Useful to test tracking without a webcam."""
     path = Path(path or SAMPLE_DIR / "moving_balls.mp4")

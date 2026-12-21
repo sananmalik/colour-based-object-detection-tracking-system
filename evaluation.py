@@ -16,9 +16,25 @@ Experiments
   3. SPEED (FPS) of every method on 640x480 frames, CPU only.
   4. HSV vs RGB STABILITY: how R,G,B and H,S,V of an object change with brightness.
 
+Improvements (later additions)
+  5. CONFUSION MATRIX of colour names (which colour is mistaken for which)
+  6. REPEATED RUNS: accuracy over 3 independent sets of scenes -> mean +- std
+  7. ABLATION: switch pipeline steps off/on one at a time and measure F1
+  8. COLOUR NAMING: HSV rules vs CIELAB distance, given the correct box
+  9. TRACKING: synthetic videos with known identities and an occluding bar;
+     MOTA, ID switches, misses and false positives for every tracker
+ 10. LABELLED REAL PHOTOS: hand-drawn boxes + colours (sample_images/labels)
+ 11. FAIR YOLO TEST: YOLOv8n fine-tuned on the same kind of scenes
+
 Run the experiments with:  python run_part3_demo.py   (writes CSVs, tables, charts
                                                      to outputs/part3/)
 """
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
 
 
 import cv2
@@ -27,7 +43,7 @@ import pandas as pd
 
 import classical_detection as cd
 import colour_processing as cp
-from utils import OUTPUT_DIR, SAMPLE_DIR, load_image, make_test_video, time_function
+from utils import OUTPUT_DIR, SAMPLE_DIR, bgr_to_colour_name, load_image, make_test_video
 
 OUT = OUTPUT_DIR / "part3"
 
@@ -59,7 +75,8 @@ def _clutter_background(h, w, rng):
     return bg
 
 
-def make_scene(seed, width=640, height=480, n_objects=None, clutter=False):
+def make_scene(seed: int, width: int = 640, height: int = 480, n_objects: int | None = None,
+               clutter: bool = False) -> tuple[np.ndarray, list[dict]]:
     """Random scene of coloured shapes. Returns (image, ground_truth_list).
 
     Each ground-truth item: {"bbox": (x, y, w, h), "colour": str, "shape": str}.
@@ -136,7 +153,7 @@ CONDITIONS = {
 RGB_TOLERANCE = 60
 
 
-def detect_rgb(img):
+def detect_rgb(img: np.ndarray) -> list[dict]:
     """BASELINE: threshold directly in RGB/BGR space - nominal colour +- tolerance."""
     dets = []
     blurred = cv2.GaussianBlur(img, (5, 5), 0)
@@ -150,54 +167,91 @@ def detect_rgb(img):
     return dets
 
 
-def detect_hsv(img):
+def detect_hsv(img: np.ndarray) -> list[dict]:
     """OUR CLASSICAL METHOD: HSV thresholding + morphology + contours."""
     return cd.detect_colours(img, colours=list(SCENE_COLOURS))[0]
 
 
-def enhance_for_detection(img):
+def enhance_for_detection(img: np.ndarray) -> np.ndarray:
     """Part-1 enhancement before detection: Gray-World WB, then CLAHE on L."""
     return cp.clahe_on_lab(cp.gray_world_white_balance(img), clip_limit=3.0, tile_grid=8)
 
 
-def detect_hsv_enhanced(img):
+def detect_hsv_enhanced(img: np.ndarray) -> list[dict]:
     """HSV detection on the enhanced image (links Part 1 to Part 2)."""
     return detect_hsv(enhance_for_detection(img))
+
+
+def detect_hsv_improved(img: np.ndarray) -> list[dict]:
+    """HSV with the two accuracy improvements: adaptive S/V thresholds + clutter filter."""
+    return cd.detect_colours(img, colours=list(SCENE_COLOURS), adaptive=True, clutter_filter=True)[0]
 
 
 _YOLO = {}
 
 
-def get_yolo(imgsz=640):
-    """Load YOLO once and reuse it (loading takes ~1 s)."""
-    if imgsz not in _YOLO:
-        from yolo_detection import YOLODetector
-        _YOLO[imgsz] = YOLODetector(conf=0.35, imgsz=imgsz)
-    return _YOLO[imgsz]
+def get_yolo(imgsz=640, model_path=None, naming="hsv"):
+    """Load a YOLO model once and reuse it (loading takes ~1 s)."""
+    from yolo_detection import DEFAULT_MODEL, YOLODetector
+    key = (imgsz, str(model_path or DEFAULT_MODEL), naming)
+    if key not in _YOLO:
+        _YOLO[key] = YOLODetector(model_path or DEFAULT_MODEL, conf=0.35, imgsz=imgsz, naming=naming)
+    return _YOLO[key]
 
 
-def detect_yolo(img):
-    """YOLOv8n + K-Means colour, converted to (x, y, w, h) boxes."""
+def _yolo_boxes(dets):
+    """YOLO (x1, y1, x2, y2) detections -> evaluation format with (x, y, w, h) boxes."""
     out = []
-    for d in get_yolo().detect(img):
+    for d in dets:
         x1, y1, x2, y2 = d["bbox"]
-        out.append({"bbox": (x1, y1, x2 - x1, y2 - y1), "colour": d["colour"],
+        out.append({"bbox": (x1, y1, x2 - x1, y2 - y1), "colour": d["colour"], "shape": d["class_name"],
                     "class_name": d["class_name"], "conf": d["conf"]})
     return out
+
+
+def detect_yolo(img: np.ndarray) -> list[dict]:
+    """YOLOv8n (COCO) + K-Means colour, converted to (x, y, w, h) boxes."""
+    return _yolo_boxes(get_yolo().detect(img))
+
+
+def custom_yolo_available() -> bool:
+    """True if ultralytics is installed and the fine-tuned weights exist."""
+    from yolo_detection import CUSTOM_MODEL
+    return Path(CUSTOM_MODEL).exists()
+
+
+def detect_yolo_finetuned(img: np.ndarray) -> list[dict]:
+    """FAIR YOLO TEST: YOLOv8n fine-tuned on coloured shapes (train_custom_yolo.py) + K-Means colour.
+    Its classes are the shapes, so shape accuracy can be measured as for the classical method."""
+    from yolo_detection import CUSTOM_MODEL
+    return _yolo_boxes(get_yolo(416, CUSTOM_MODEL).detect(img))
 
 
 METHODS = {
     "RGB threshold": detect_rgb,
     "HSV threshold": detect_hsv,
     "HSV + enhancement": detect_hsv_enhanced,
+    "HSV improved": detect_hsv_improved,
     "YOLOv8n + K-Means": detect_yolo,
+    "YOLOv8n fine-tuned": detect_yolo_finetuned,
 }
+CLASSICAL_METHODS = ["RGB threshold", "HSV threshold", "HSV + enhancement", "HSV improved"]
+
+
+def default_methods(include_yolo: bool = True) -> dict:
+    """All methods that can run here (the fine-tuned YOLO only if its weights exist)."""
+    names = list(CLASSICAL_METHODS)
+    if include_yolo:
+        names.append("YOLOv8n + K-Means")
+        if custom_yolo_available():
+            names.append("YOLOv8n fine-tuned")
+    return {n: METHODS[n] for n in names}
 
 
 # ===========================================================================
 # 4. Matching and metrics
 # ===========================================================================
-def iou(a, b):
+def iou(a: tuple, b: tuple) -> float:
     """Intersection over Union of two (x, y, w, h) boxes."""
     ax2, ay2, bx2, by2 = a[0] + a[2], a[1] + a[3], b[0] + b[2], b[1] + b[3]
     iw = max(0, min(ax2, bx2) - max(a[0], b[0]))
@@ -207,7 +261,8 @@ def iou(a, b):
     return inter / union if union > 0 else 0.0
 
 
-def match(dets, gts, iou_thr=0.5, check_colour=True, key="colour"):
+def match(dets: list[dict], gts: list[dict], iou_thr: float = 0.5, check_colour: bool = True,
+          key: str = "colour") -> tuple[int, int, int, list[tuple[int, int]]]:
     """Greedy one-to-one matching. A detection is a TRUE POSITIVE if it overlaps
     an unused ground-truth box with IoU >= iou_thr and (optionally) has the same
     colour/class. Returns (tp, fp, fn, matched_pairs)."""
@@ -230,7 +285,7 @@ def match(dets, gts, iou_thr=0.5, check_colour=True, key="colour"):
     return tp, len(dets) - tp, len(gts) - tp, matched
 
 
-def prf(tp, fp, fn):
+def prf(tp: int, fp: int, fn: int) -> tuple[float, float, float]:
     """Precision = TP/(TP+FP), Recall = TP/(TP+FN), F1 = harmonic mean."""
     p = tp / (tp + fp) if tp + fp else 0.0
     r = tp / (tp + fn) if tp + fn else 0.0
@@ -241,21 +296,32 @@ def prf(tp, fp, fn):
 # ===========================================================================
 # Experiment 1: accuracy on synthetic scenes
 # ===========================================================================
-def run_accuracy(n_images=30, methods=None, seed=100):
-    """Returns a DataFrame with one row per (condition, method)."""
-    methods = methods or METHODS
-    conditions = list(CONDITIONS) + ["cluttered background"]
-    rows = []
-    for cond in conditions:
+def _scene(cond, seed):
+    """Test scene for a condition: (image, ground truth)."""
+    if cond == "cluttered background":
+        return make_scene(seed, clutter=True)
+    img, gt = make_scene(seed)
+    return CONDITIONS[cond](img, np.random.default_rng(seed)), gt
+
+
+ALL_CONDITIONS = list(CONDITIONS) + ["cluttered background"]
+
+
+def run_accuracy(n_images: int = 30, methods: dict | None = None, seed: int = 100,
+                 return_confusion: bool = False) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
+    """Returns a DataFrame with one row per (condition, method).
+
+    With return_confusion=True also returns a second DataFrame of
+    (method, true colour, predicted colour, count) built from CLASS-AGNOSTIC
+    matches (IoU >= 0.5, colour ignored), for the colour confusion matrix.
+    """
+    methods = methods or default_methods()
+    rows, confusion = [], {}
+    for cond in ALL_CONDITIONS:
         totals = {m: dict(tp=0, fp=0, fn=0, shape_ok=0, dets=0) for m in methods}
         n_gt = 0
         for k in range(n_images):
-            rng = np.random.default_rng(seed + k)
-            if cond == "cluttered background":
-                img, gt = make_scene(seed + k, clutter=True)
-            else:
-                img, gt = make_scene(seed + k)
-                img = CONDITIONS[cond](img, rng)
+            img, gt = _scene(cond, seed + k)
             n_gt += len(gt)
             for name, fn in methods.items():
                 dets = fn(img)
@@ -266,13 +332,112 @@ def run_accuracy(n_images=30, methods=None, seed=100):
                 t["fn"] += fn_
                 t["dets"] += len(dets)
                 t["shape_ok"] += sum(dets[i].get("shape") == gt[j]["shape"] for i, j in matched)
+                if return_confusion:
+                    for i, j in match(dets, gt, check_colour=False)[3]:
+                        key = (name, gt[j]["colour"], dets[i]["colour"])
+                        confusion[key] = confusion.get(key, 0) + 1
         for name, t in totals.items():
             p, r, f = prf(t["tp"], t["fp"], t["fn"])
+            has_shape = name != "YOLOv8n + K-Means"  # COCO classes are not shapes
             rows.append({"condition": cond, "method": name, "precision": p, "recall": r, "f1": f,
                          "tp": t["tp"], "fp": t["fp"], "fn": t["fn"],
                          "detections_per_image": t["dets"] / n_images, "gt_per_image": n_gt / n_images,
-                         "shape_accuracy": (t["shape_ok"] / t["tp"]) if t["tp"] and name != "YOLOv8n + K-Means"
-                         else np.nan})
+                         "shape_accuracy": (t["shape_ok"] / t["tp"]) if t["tp"] and has_shape else np.nan})
+    df = pd.DataFrame(rows)
+    if return_confusion:
+        conf = pd.DataFrame([{"method": m, "true": tc, "predicted": pc, "count": c}
+                             for (m, tc, pc), c in confusion.items()])
+        return df, conf
+    return df
+
+
+def run_accuracy_repeated(n_images: int = 40, methods: dict | None = None,
+                          seeds: tuple = (100, 1100, 2100)) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """IMPROVEMENT 14: the accuracy experiment on several independent sets of scenes.
+
+    Returns (summary, per_run, confusion): summary has mean and std of precision,
+    recall and F1 per (condition, method) across the runs; confusion is summed
+    over all runs.
+    """
+    runs, confs = [], []
+    for r, seed in enumerate(seeds):
+        df, conf = run_accuracy(n_images, methods, seed, return_confusion=True)
+        df["run"] = r
+        runs.append(df)
+        confs.append(conf)
+    per_run = pd.concat(runs, ignore_index=True)
+    g = per_run.groupby(["condition", "method"], sort=False)
+    summary = g[["precision", "recall", "f1", "shape_accuracy", "detections_per_image",
+                 "gt_per_image"]].mean()
+    for col in ("precision", "recall", "f1"):
+        summary[f"{col}_std"] = g[col].std(ddof=1)
+    confusion = pd.concat(confs).groupby(["method", "true", "predicted"], as_index=False)["count"].sum()
+    return summary.reset_index(), per_run, confusion
+
+
+def confusion_matrix(confusion: pd.DataFrame, method: str) -> pd.DataFrame:
+    """Pivot the confusion counts of one method into a true x predicted table (rows sum to 1)."""
+    sub = confusion[confusion["method"] == method]
+    m = sub.pivot_table(index="true", columns="predicted", values="count", aggfunc="sum", fill_value=0)
+    order = [c for c in SCENE_COLOURS if c in m.index]
+    cols = order + sorted(c for c in m.columns if c not in order)
+    m = m.reindex(index=order, columns=cols, fill_value=0)
+    return m.div(m.sum(axis=1).replace(0, 1), axis=0)
+
+
+# ===========================================================================
+# IMPROVEMENT 15: ablation study of the classical pipeline
+# ===========================================================================
+ABLATION = {
+    "Full HSV pipeline (baseline)": dict(),
+    "No Gaussian blur": dict(blur_ksize=0),
+    "No morphology": dict(morph_ksize=1),
+    "Small area filter (50 px)": dict(min_area=50),
+    "+ enhancement (Gray-World + CLAHE)": dict(enhance=True),
+    "+ adaptive S/V thresholds": dict(adaptive=True),
+    "+ clutter filter": dict(clutter_filter=True),
+    "+ adaptive + clutter filter": dict(adaptive=True, clutter_filter=True),
+    "+ all three": dict(enhance=True, adaptive=True, clutter_filter=True),
+}
+
+
+def _ablation_detector(opts):
+    opts = dict(opts)
+    enhance = opts.pop("enhance", False)
+
+    def fn(img):
+        src = enhance_for_detection(img) if enhance else img
+        return cd.detect_colours(src, colours=list(SCENE_COLOURS), **opts)[0]
+    return fn
+
+
+def run_ablation(n_images: int = 40, seed: int = 100) -> pd.DataFrame:
+    """F1 per condition for each variant in ABLATION (one row per variant and condition)."""
+    methods = {name: _ablation_detector(o) for name, o in ABLATION.items()}
+    df = run_accuracy(n_images, methods, seed)
+    return df[["condition", "method", "precision", "recall", "f1"]].rename(columns={"method": "variant"})
+
+
+# ===========================================================================
+# IMPROVEMENT 5 (evaluation): colour naming, HSV rules vs CIELAB distance
+# ===========================================================================
+def run_naming(n_images: int = 40, seed: int = 100) -> pd.DataFrame:
+    """Given the TRUE box of every object, name its K-Means dominant colour with
+    both methods and count how often the name equals the true colour."""
+    from yolo_detection import dominant_colour
+    rows = []
+    for cond in ALL_CONDITIONS:
+        ok, n = {"hsv": 0, "lab": 0}, 0
+        for k in range(n_images):
+            img, gt = _scene(cond, seed + k)
+            for g in gt:
+                x, y, w, h = g["bbox"]
+                bgr = dominant_colour(img, (x, y, x + w, y + h))["bgr"]
+                n += 1
+                for m in ok:
+                    ok[m] += bgr_to_colour_name(bgr, m) == g["colour"]
+        rows.append({"condition": cond, "HSV rules": 100 * ok["hsv"] / n, "CIELAB distance": 100 * ok["lab"] / n,
+                     "objects": n})
     return pd.DataFrame(rows)
 
 
@@ -307,12 +472,21 @@ def _classical_real_enh(img):
     return cd.detect_colours(enhance_for_detection(img), min_area=1500)[0]
 
 
-def run_real_robustness(seed=7):
+def _classical_real_adaptive(img):
+    return cd.detect_colours(img, min_area=1500, adaptive=True)[0]
+
+
+def _yolo_lab(img):
+    return _yolo_boxes(get_yolo(naming="lab").detect(img))
+
+
+def run_real_robustness(seed: int = 7) -> pd.DataFrame:
     """For each method, detections on the NORMAL photo are the reference.
     'kept' = % of reference objects still found (IoU >= 0.5) under a condition;
     'same colour' = % of those that also keep the same colour name."""
     methods = {"HSV threshold": _classical_real, "HSV + enhancement": _classical_real_enh,
-               "YOLOv8n + K-Means": detect_yolo}
+               "HSV adaptive": _classical_real_adaptive, "YOLOv8n + K-Means": detect_yolo,
+               "YOLOv8n + K-Means (LAB naming)": _yolo_lab}
     rows = []
     for img_name, img in _real_images().items():
         refs = {m: f(img) for m, f in methods.items()}
@@ -334,10 +508,224 @@ def run_real_robustness(seed=7):
 
 
 # ===========================================================================
+# IMPROVEMENTS 3 and 12: hand-labelled real photos
+# ===========================================================================
+LABEL_DIR = SAMPLE_DIR / "labels"
+
+
+def load_labelled_photos(max_side: int = 640) -> list[tuple[str, np.ndarray, list[dict]]]:
+    """[(name, image, ground_truth)] for every sample_images/labels/*.json whose photo exists.
+    Boxes are rescaled to the resized image."""
+    out = []
+    for js in sorted(LABEL_DIR.glob("*.json")):
+        meta = json.loads(js.read_text())
+        path = SAMPLE_DIR / meta["image"]
+        if not path.exists():
+            continue
+        full = cv2.imread(str(path))
+        img = load_image(path, max_side)
+        s = img.shape[1] / full.shape[1]
+        gt = [{"bbox": tuple(int(round(v * s)) for v in o["bbox"]), "colour": o["colour"],
+               "name": o.get("name", "")} for o in meta["objects"]]
+        out.append((meta["image"], img, gt))
+    return out
+
+
+def run_real_labelled(include_yolo: bool = True, iou_thr: float = 0.5) -> pd.DataFrame:
+    """Precision / recall / F1 on hand-labelled photos (IoU >= iou_thr AND correct colour).
+
+    Also reports recall with the colour ignored ('found'), which separates
+    'did not find the object' from 'found it but named the colour wrongly'."""
+    methods = {"HSV threshold": _classical_real, "HSV + enhancement": _classical_real_enh,
+               "HSV adaptive": _classical_real_adaptive}
+    if include_yolo:
+        methods.update({"YOLOv8n + K-Means": detect_yolo, "YOLOv8n + K-Means (LAB naming)": _yolo_lab})
+    photos = load_labelled_photos()
+    rows = []
+    for name, fn in methods.items():
+        tp = fp = fn_ = found = n_gt = 0
+        for _, img, gt in photos:
+            dets = fn(img)
+            a, b, c, _ = match(dets, gt, iou_thr)
+            tp, fp, fn_ = tp + a, fp + b, fn_ + c
+            found += match(dets, gt, iou_thr, check_colour=False)[0]
+            n_gt += len(gt)
+        p, r, f = prf(tp, fp, fn_)
+        rows.append({"method": name, "photos": len(photos), "objects": n_gt, "precision": p, "recall": r, "f1": f,
+                     "found_ignoring_colour": found / n_gt if n_gt else np.nan})
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# IMPROVEMENT 8: tracking evaluation with ground-truth identities
+# ===========================================================================
+TRACK_COLOURS = ["red", "green", "blue", "yellow"]  # few colours -> same-colour objects meet often
+
+
+def make_tracking_sequence(seed: int, n_frames: int = 120, width: int = 640, height: int = 480,
+                           n_objects: int = 6, occluder: bool = True) -> tuple[list[np.ndarray], list[list[dict]]]:
+    """Synthetic video with known identities.
+
+    Balls move in straight lines and bounce off the borders. A grey vertical
+    bar 90 px wide (an occluder, drawn ON TOP of the balls) hides them for several frames,
+    so a tracker must keep an object's identity while it is invisible.
+    Returns (frames, ground_truth) where ground_truth[t] is a list of
+    {"id", "bbox" (x, y, w, h) of the VISIBLE part, "colour"} for objects that
+    are at least 50 % visible in frame t.
+    """
+    rng = np.random.default_rng(seed)
+    bg = rng.integers(170, 235, (height // 16, width // 16, 3), dtype=np.uint8)
+    bg = cv2.GaussianBlur(cv2.resize(bg, (width, height), interpolation=cv2.INTER_NEAREST), (31, 31), 0)
+    bar = np.zeros((height, width), bool)
+    if occluder:
+        bx = int(rng.integers(width // 3, 2 * width // 3 - 90))
+        bar[:, bx:bx + 90] = True
+    objs = []
+    for i in range(n_objects):
+        r = int(rng.integers(26, 38))  # same size range as the scenes YOLO was fine-tuned on
+        speed, ang = rng.uniform(5, 9), rng.uniform(0, 2 * np.pi)
+        objs.append({"id": i, "colour": TRACK_COLOURS[int(rng.integers(len(TRACK_COLOURS)))], "r": r,
+                     "x": float(rng.uniform(r + 5, width - r - 5)), "y": float(rng.uniform(r + 5, height - r - 5)),
+                     "vx": speed * np.cos(ang), "vy": speed * np.sin(ang)})
+    frames, gts = [], []
+    for _ in range(n_frames):
+        frame = bg.copy()
+        gt = []
+        for o in objs:
+            o["x"] += o["vx"]
+            o["y"] += o["vy"]
+            if not o["r"] <= o["x"] <= width - o["r"]:
+                o["vx"] *= -1
+                o["x"] = float(np.clip(o["x"], o["r"], width - o["r"]))
+            if not o["r"] <= o["y"] <= height - o["r"]:
+                o["vy"] *= -1
+                o["y"] = float(np.clip(o["y"], o["r"], height - o["r"]))
+            cv2.circle(frame, (int(o["x"]), int(o["y"])), o["r"], SCENE_COLOURS[o["colour"]], -1)
+        frame[bar] = (128, 128, 128)
+        for o in objs:
+            m = np.zeros((height, width), np.uint8)
+            cv2.circle(m, (int(o["x"]), int(o["y"])), o["r"], 255, -1)
+            full = m > 0
+            vis = full & ~bar
+            if vis.sum() >= 0.5 * full.sum():
+                gt.append({"id": o["id"], "bbox": cv2.boundingRect(vis.astype(np.uint8)), "colour": o["colour"]})
+        # objects drawn later cover earlier ones; ground truth ignores that rare case
+        frames.append(frame)
+        gts.append(gt)
+    return frames, gts
+
+
+def _xywh(d):
+    b = d["bbox"]
+    if d.get("box_format") == "xyxy":
+        return (b[0], b[1], b[2] - b[0], b[3] - b[1])
+    return tuple(b)
+
+
+def mot_metrics(outputs: list[list[dict]], gts: list[list[dict]], iou_thr: float = 0.4) -> dict:
+    """CLEAR-MOT style metrics.
+
+    outputs[t]: list of {"bbox", "track_id"} produced by a tracker in frame t.
+    For each frame, outputs are matched one-to-one to visible ground-truth
+    objects (IoU >= iou_thr). Then:
+      FN    = ground-truth objects with no output       (missed)
+      FP    = outputs with no ground-truth object        (false alarms)
+      IDSW  = a ground-truth object matched to a DIFFERENT track id than the
+              last time it was matched                   (identity switch)
+      MOTA  = 1 - (FN + FP + IDSW) / number of ground-truth objects
+    """
+    fn = fp = idsw = n_gt = 0
+    last = {}
+    for outs, gt in zip(outputs, gts):
+        dets = [{"bbox": _xywh(o)} for o in outs]
+        _, f_p, f_n, matched = match(dets, gt, iou_thr, check_colour=False)
+        fn, fp, n_gt = fn + f_n, fp + f_p, n_gt + len(gt)
+        for i, j in matched:
+            gid, tid = gt[j]["id"], outs[i].get("track_id")
+            if gid in last and last[gid] != tid:
+                idsw += 1
+            last[gid] = tid
+    return {"MOTA": 1 - (fn + fp + idsw) / max(n_gt, 1), "ID switches": idsw, "missed": fn,
+            "false positives": fp, "ground-truth objects": n_gt}
+
+
+def _classical_track_dets(frame):
+    return cd.detect_colours(frame, colours=TRACK_COLOURS, min_area=200)[0]
+
+
+def tracking_methods(include_yolo: bool = True) -> dict:
+    """{name: factory} - each factory returns a fresh step(frame) -> outputs function."""
+    from tracking import KalmanTracker
+    from yolo_detection import FrameSkipper
+
+    def with_tracker(make):
+        def factory():
+            tr = make()
+            return lambda f: tr.update(_classical_track_dets(f))
+        return factory
+
+    methods = {
+        "Centroid tracker (original)": with_tracker(lambda: cd.CentroidTracker(max_distance=80, max_missing=15)),
+        "Kalman tracker": with_tracker(lambda: KalmanTracker(max_distance=80, max_missing=15)),
+        "Kalman, detect every 2nd frame": lambda: FrameSkipper(_classical_track_dets, 2, box_format="xywh"),
+        "Kalman, detect every 3rd frame": lambda: FrameSkipper(_classical_track_dets, 3, box_format="xywh"),
+    }
+    if include_yolo and custom_yolo_available():
+        from yolo_detection import CUSTOM_MODEL, YOLODetector
+
+        def bytetrack():
+            det = YOLODetector(CUSTOM_MODEL, conf=0.35, imgsz=416)  # fresh model = fresh ByteTrack state
+            return lambda f: det.track(f)
+
+        def yolo_kalman():
+            det = get_yolo(416, CUSTOM_MODEL)
+            tr = KalmanTracker(max_distance=80, max_missing=15, box_format="xyxy")
+            return lambda f: tr.update(det.detect(f))
+
+        methods["YOLOv8n fine-tuned + ByteTrack"] = bytetrack
+        methods["YOLOv8n fine-tuned + Kalman"] = yolo_kalman
+        methods["YOLOv8n fine-tuned + Kalman, every 2nd"] = lambda: FrameSkipper(
+            get_yolo(416, CUSTOM_MODEL).detect, 2, box_format="xyxy")
+    return methods
+
+
+def run_tracking(n_sequences: int = 5, n_frames: int = 120, seed: int = 500,
+                 include_yolo: bool = True) -> pd.DataFrame:
+    """MOTA, ID switches, misses, false positives and FPS for every tracker,
+    summed over n_sequences synthetic videos."""
+    seqs = [make_tracking_sequence(seed + k, n_frames) for k in range(n_sequences)]
+    rows = []
+    for name, factory in tracking_methods(include_yolo).items():
+        totals = dict(fn=0, fp=0, idsw=0, n=0)
+        elapsed, n_done = 0.0, 0
+        for frames, gts in seqs:
+            step = factory()
+            outs = []
+            t0 = time.perf_counter()
+            for f in frames:
+                outs.append([dict(o) for o in step(f)])
+            elapsed += time.perf_counter() - t0
+            n_done += len(frames)
+            m = mot_metrics(outs, gts)
+            totals["fn"] += m["missed"]
+            totals["fp"] += m["false positives"]
+            totals["idsw"] += m["ID switches"]
+            totals["n"] += m["ground-truth objects"]
+        rows.append({"method": name, "MOTA": 1 - (totals["fn"] + totals["fp"] + totals["idsw"]) / totals["n"],
+                     "ID switches": totals["idsw"], "missed": totals["fn"], "false positives": totals["fp"],
+                     "ground-truth objects": totals["n"], "fps": n_done / elapsed})
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
 # Experiment 3: speed
 # ===========================================================================
-def run_fps(n_frames=60, include_yolo=True):
-    """Average processing time and FPS per method on 640x480 frames (CPU)."""
+def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> pd.DataFrame:
+    """Average processing time and FPS per method on 640x480 frames (CPU).
+
+    IMPROVEMENT 14: every test is timed `repeats` times; the table gives the
+    mean and the standard deviation of the time per frame.
+    """
     video = make_test_video()
     cap = cv2.VideoCapture(str(video))
     frames = []
@@ -354,32 +742,50 @@ def run_fps(n_frames=60, include_yolo=True):
                 fn(f)
         return run
 
-    tracker = cd.CentroidTracker()
+    from tracking import KalmanTracker
+    tracker, ktracker = cd.CentroidTracker(), KalmanTracker()
     tests = {
         "Classical: 1 colour": loop(lambda f: cd.detect_colours(f, colours=["red"])),
         "Classical: 6 colours": loop(lambda f: cd.detect_colours(f)),
         "Classical: 6 colours + tracking + drawing": loop(lambda f: cd.process_frame(f, tracker)),
+        "Classical: + Kalman tracking + drawing": loop(lambda f: cd.process_frame(f, ktracker)),
         "Classical: + enhancement": loop(lambda f: cd.detect_colours(enhance_for_detection(f))),
+        "Classical: improved (adaptive + clutter filter)": loop(
+            lambda f: cd.detect_colours(f, adaptive=True, clutter_filter=True)),
     }
     if include_yolo:
+        from yolo_detection import FrameSkipper, export_onnx
         y640, y320 = get_yolo(640), get_yolo(320)
         tests.update({
             "YOLOv8n 640 (no colour)": loop(lambda f: y640.detect(f, with_colour=False)),
             "YOLOv8n 640 + K-Means": loop(lambda f: y640.detect(f)),
             "YOLOv8n 320 + K-Means": loop(lambda f: y320.detect(f)),
         })
+        try:  # IMPROVEMENT 9: same model through ONNX Runtime
+            onnx640 = get_yolo(640, export_onnx("yolov8n.pt", 640))
+            tests["YOLOv8n 640 ONNX + K-Means"] = loop(lambda f: onnx640.detect(f))
+        except Exception as e:  # onnx / onnxruntime not installed
+            print(f"  ONNX test skipped: {e}")
+        skip = FrameSkipper(y640.detect, 2)  # IMPROVEMENT 10
+        tests["YOLOv8n 640 + K-Means, every 2nd frame"] = loop(skip)
     rows = []
     for name, fn in tests.items():
-        _, ms = time_function(fn, repeats=1)
-        per_frame = ms / len(frames)
-        rows.append({"method": name, "ms_per_frame": per_frame, "fps": 1000.0 / per_frame})
+        fn()  # warm-up (first ONNX / YOLO call is slower)
+        times = []
+        for _ in range(repeats):
+            t0 = time.perf_counter()
+            fn()
+            times.append((time.perf_counter() - t0) * 1000.0 / len(frames))
+        ms = float(np.mean(times))
+        rows.append({"method": name, "ms_per_frame": ms, "ms_std": float(np.std(times, ddof=1)) if repeats > 1
+                     else 0.0, "fps": 1000.0 / ms})
     return pd.DataFrame(rows)
 
 
 # ===========================================================================
 # Experiment 4: HSV vs RGB stability under brightness change
 # ===========================================================================
-def run_brightness_sweep(factors=None):
+def run_brightness_sweep(factors: list[float] | None = None) -> tuple[pd.DataFrame, str]:
     """Scale brightness of a scene and track one red object's channel means
     and how many of its pixels the RGB and HSV thresholds still accept."""
     factors = factors if factors is not None else np.round(np.arange(0.2, 2.01, 0.1), 2)
@@ -410,7 +816,7 @@ def run_brightness_sweep(factors=None):
 # ===========================================================================
 # Report helpers
 # ===========================================================================
-def df_to_markdown(df, floatfmt="{:.2f}"):
+def df_to_markdown(df: pd.DataFrame, floatfmt: str = "{:.2f}") -> str:
     """Minimal DataFrame -> markdown table (no extra dependency)."""
     cols = list(df.columns)
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -421,7 +827,7 @@ def df_to_markdown(df, floatfmt="{:.2f}"):
     return "\n".join(lines)
 
 
-def make_condition_examples(seed=105):
+def make_condition_examples(seed: int = 105) -> list[tuple[str, np.ndarray, np.ndarray]]:
     """One scene under every condition, with HSV detections drawn (for a figure)."""
     out = []
     base, _ = make_scene(seed)

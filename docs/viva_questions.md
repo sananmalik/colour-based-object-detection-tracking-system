@@ -1,4 +1,4 @@
-# 15 Likely Viva Questions, with Short Answers
+# 22 Likely Viva Questions, with Short Answers
 
 Answer in 2–4 sentences, and wherever you can, point to a figure or a number from *our own* results. That is what impresses examiners.
 
@@ -59,24 +59,42 @@ We generated 40 synthetic scenes per condition with known object positions (grou
 - **Recall** = correct detections ÷ all real objects.
 - **F1** is the harmonic mean of the two.
 
-We used F1 to compare the 4 methods under 7 conditions.
+We used F1 to compare 6 methods under 7 conditions, repeating the test on 3 independent test sets and reporting mean ± standard deviation.
 
 **14. What did you implement from scratch, and how did it compare with OpenCV?**
 We wrote RGB→HSV, RGB→Gray, histogram equalization, K-Means and a heat-map colour map using only NumPy. The outputs match OpenCV on 100 % of pixels (within ±1). OpenCV is much faster: about 500× for HSV conversion and about 4× for equalization. It is optimised C++ using SIMD instructions and multiple threads, while our NumPy version creates many temporary arrays.
 
 **15. What are the main limitations, and what would you do next?**
-- The HSV ranges are fixed and tuned by hand.
-- Same-coloured clutter causes false positives.
-- The tracker can swap IDs.
-- YOLO is limited to COCO classes and is slow on a CPU.
-- Our accuracy test uses synthetic scenes.
+- Most accuracy numbers come from synthetic scenes; only one real photo is hand-labelled.
+- The fine-tuned YOLO model was trained and tested on the same kind of synthetic images, so its scores are optimistic.
+- Colour boundaries are chosen by hand, and no single combination of our improvements is best in every condition.
+- ONNX Runtime did not speed up YOLO on our CPU.
 
 Next steps:
-- Adaptive thresholds (Otsu's method on S, CLAHE only when the image is dark).
-- Naming colours in LAB after white balance.
-- Kalman/SORT tracking.
-- Fine-tuning YOLO on our own objects and evaluating with mAP on labelled real photos.
-- Exporting YOLO to ONNX for speed.
+- Label 50+ real photos with `annotate.py` and report mAP.
+- Fine-tune YOLO on real photos, including partly hidden and dark objects.
+- Choose the enhancement steps automatically for each frame.
+
+**16. How do the adaptive thresholds work?**
+Instead of a fixed `V_min`, we take the 90th percentile of V in the frame and use 25 % of it (limited to 20–100). A dark frame gets a low `V_min`, so dark objects are still found. `S_min` is 60 % of the **Otsu** threshold of the S channel, which separates gray background from coloured objects. Low-light F1 went from 0.53 to 1.00.
+
+**17. What does the clutter filter measure?**
+Two region features for each blob: **solidity** = area ÷ convex-hull area (a real object is solid, clutter is ragged) and **texture** = mean |Laplacian| after blurring (a real object is smooth). The texture limit rises with the estimated noise level, so noisy images are not rejected. F1 on cluttered backgrounds roughly doubled (0.35 → 0.66).
+
+**18. What is a Kalman filter, and why is it better than the centroid tracker?**
+It keeps a **state** (x, y, vx, vy) for each object. Each frame it **predicts** where the object will be from its velocity, then **corrects** the prediction with the measured centroid, weighting the two by their uncertainties. Matching uses the predicted position, and the **Hungarian algorithm** finds the best one-to-one assignment. During occlusion the prediction keeps moving the track, so the same ID is kept when the object reappears: identity switches fell from 30 to 13.
+
+**19. What is MOTA?**
+Multiple Object Tracking Accuracy = 1 − (missed + false positives + ID switches) ÷ number of ground-truth objects. It counts both detection errors and identity errors in one number.
+
+**20. How did you fine-tune YOLO?**
+**Transfer learning**: we started from the COCO weights and trained for 25 epochs on 400 synthetic images labelled with our four shapes (YOLO format: class, centre x, centre y, width, height, all normalised). The early layers already detect edges and textures, so a small dataset is enough. Validation mAP@0.5 was 1.00; F1 on cluttered test scenes went from 0.12 (COCO model) to 1.00.
+
+**21. Why name colours in CIELAB?**
+CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 98 % of objects against 71 % for the HSV rules.
+
+**22. Did ONNX make YOLO faster?**
+No. On our CPU it was 37 ms per frame against 31 ms for PyTorch. Modern PyTorch is already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input. Running YOLO only every 2nd frame (with the Kalman filter predicting in between) gave a real speed-up: 49 instead of 33 FPS.
 
 ---
 

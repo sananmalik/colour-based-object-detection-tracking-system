@@ -146,6 +146,32 @@ Code: `utils.hsv_to_colour_name`.
 
 **40. Ground truth from synthetic data.** We generate scenes ourselves, so we know exactly where every object is. This allows exact accuracy measurement without hand-labelling.
 
+**41. Confusion matrix.** A table with the true colour in rows and the predicted colour in columns. The diagonal holds the correct answers; off-diagonal cells show *which* colours are mixed up (for us mostly orange → yellow, caused by clipping in bright light).
+
+**42. Ablation study.** Remove (or add) one step of the pipeline at a time and measure the change. It shows which step is responsible for which part of the result.
+
+**43. Mean ± standard deviation over repeated runs.** We repeat each test on 3 independent random test sets. A difference smaller than the standard deviation could be chance.
+
+## I2. Improvements
+
+**44. Adaptive thresholds.** Thresholds computed from each image instead of fixed: `V_min` from the 90th percentile of V, `S_min` from **Otsu's method** on S (Otsu chooses the threshold that best separates the histogram into two groups by maximising the between-class variance).
+
+**45. Region features for the clutter filter.** **Solidity** = area ÷ convex-hull area. **Texture** = mean absolute **Laplacian** (second derivative) after smoothing. The noise level is estimated with **Immerkær's method**, a Laplacian-like kernel whose response on flat regions is pure noise.
+
+**46. CIELAB colour naming.** Distance between colours in LAB (ΔE) approximates how different they look. We name a colour by the nearest prototype, with lightness given a low weight.
+
+**47. Kalman filter.** A predictor–corrector for a state (x, y, vx, vy) under a constant-velocity model. **Predict:** x' = F·x. **Correct:** blend prediction and measurement using the **Kalman gain**, which depends on how much we trust each. It keeps tracks alive through short occlusions.
+
+**48. Hungarian algorithm.** Finds the one-to-one assignment of tracks to detections with the smallest total distance (we use the `lap` library's Jonker–Volgenant version).
+
+**49. ByteTrack.** A tracker built into Ultralytics that also matches **low-confidence** boxes in a second round, so partly hidden objects keep their ID.
+
+**50. MOTA.** 1 − (missed + false positives + ID switches) ÷ ground-truth objects.
+
+**51. Transfer learning / fine-tuning.** Start from weights learned on a big dataset (COCO) and continue training on a small dataset of our own. The early layers (edges, textures) are reused.
+
+**52. ONNX and frame skipping.** ONNX is a standard model file that ONNX Runtime can execute without PyTorch. Frame skipping runs the detector only every N frames and lets the Kalman filter predict the boxes in between.
+
 ## J. GUI (Part 4)
 
 **41. Streamlit.** It turns a Python script into a web app. Every slider change **re-runs the script from the top** with the new values, which gives live updates. Results that are expensive to load (the YOLO model) are kept in memory with `@st.cache_resource`.
@@ -153,6 +179,6 @@ Code: `utils.hsv_to_colour_name`.
 ---
 
 ### The three sentences to remember
-1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.03 and HSV scores 0.82.
-2. **The classical method is fast (about 160 FPS) and explainable but knows only colour**, so same-coloured clutter fools it. **YOLO knows *what* objects are and is robust**, but it is about 6× slower and limited to 80 classes.
-3. **Part 1 enhancement (white balance + CLAHE) directly improves Part 2 detection** under bad lighting (low-light F1 goes from 0.54 to 0.78). This links the two halves of the project.
+1. **We detect in HSV because hue stays almost unchanged when brightness changes**, while all three RGB values change together. Our tests show this clearly: in bright light RGB scores F1 = 0.06 and HSV scores 0.83.
+2. **The classical method is fast (about 190 FPS) and explainable but knows only colour**, so same-coloured clutter fools it (the clutter filter halves that problem). **YOLO knows *what* objects are**, and after fine-tuning it scores 1.00 on cluttered scenes, but it is about 6× slower.
+3. **Each improvement fixes a specific failure**: adaptive thresholds fix low light (0.53 → 1.00), white balance + CLAHE fix colour casts (0.81 → 0.97), and the Kalman filter halves identity switches. This links Part 1 processing to Part 2 detection.

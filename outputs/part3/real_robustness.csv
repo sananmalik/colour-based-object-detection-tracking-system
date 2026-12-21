@@ -1,16 +1,26 @@
 condition,method,reference_objects,kept,same_colour,kept_%,same_colour_%
 low light,HSV threshold,19,0,0,0.0,
 low light,HSV + enhancement,12,1,1,8.333333333333334,100.0
+low light,HSV adaptive,28,15,15,53.57142857142857,100.0
 low light,YOLOv8n + K-Means,8,7,4,87.5,57.142857142857146
+low light,YOLOv8n + K-Means (LAB naming),8,7,4,87.5,57.142857142857146
 bright light,HSV threshold,19,8,8,42.10526315789474,100.0
 bright light,HSV + enhancement,12,8,7,66.66666666666667,87.5
+bright light,HSV adaptive,28,19,19,67.85714285714286,100.0
 bright light,YOLOv8n + K-Means,8,8,3,100.0,37.5
+bright light,YOLOv8n + K-Means (LAB naming),8,8,4,100.0,50.0
 shadow,HSV threshold,19,17,17,89.47368421052632,100.0
 shadow,HSV + enhancement,12,11,11,91.66666666666667,100.0
+shadow,HSV adaptive,28,26,26,92.85714285714286,100.0
 shadow,YOLOv8n + K-Means,8,7,6,87.5,85.71428571428571
+shadow,YOLOv8n + K-Means (LAB naming),8,7,5,87.5,71.42857142857143
 colour cast,HSV threshold,19,4,4,21.05263157894737,100.0
 colour cast,HSV + enhancement,12,11,11,91.66666666666667,100.0
+colour cast,HSV adaptive,28,4,3,14.285714285714286,75.0
 colour cast,YOLOv8n + K-Means,8,7,4,87.5,57.142857142857146
+colour cast,YOLOv8n + K-Means (LAB naming),8,7,3,87.5,42.857142857142854
 noise,HSV threshold,19,11,11,57.89473684210526,100.0
 noise,HSV + enhancement,12,7,7,58.333333333333336,100.0
+noise,HSV adaptive,28,16,16,57.142857142857146,100.0
 noise,YOLOv8n + K-Means,8,5,4,62.5,80.0
+noise,YOLOv8n + K-Means (LAB naming),8,5,2,62.5,40.0

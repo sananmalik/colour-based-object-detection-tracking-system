@@ -12,12 +12,13 @@ Suggested length: **15–25 pages**, plus an appendix. Number every figure and t
 ## Abstract (150–250 words, one paragraph)
 Cover four things, in this order:
 1. **Problem:** detecting and tracking objects by colour is sensitive to lighting.
-2. **Method:** a classical DIP pipeline (HSV thresholding, morphology, contours, moments, centroid tracking) and a deep-learning pipeline (YOLOv8n + K-Means dominant colour), plus a colour-processing module with from-scratch implementations and a Streamlit GUI.
+2. **Method:** a classical DIP pipeline (HSV thresholding with adaptive thresholds, morphology, contours, moments, a clutter filter and a Kalman tracker) and a deep-learning pipeline (YOLOv8n, pre-trained and fine-tuned, + K-Means dominant colour named in CIELAB), plus a colour-processing module with from-scratch implementations and a Streamlit GUI.
 3. **Results, with numbers:**
-   - HSV keeps F1 = 0.82 in bright light, where RGB thresholding drops to 0.03.
-   - Gray-World + CLAHE raises low-light F1 from 0.54 to 0.78.
-   - Classical runs at about 160 FPS against about 25 FPS for YOLOv8n on a CPU.
-   - Classical precision falls on cluttered backgrounds, while YOLO is robust to lighting but limited to COCO classes.
+   - HSV keeps F1 = 0.83 in bright light, where RGB thresholding drops to 0.06.
+   - Adaptive thresholds raise low-light F1 from 0.53 to 1.00; Gray-World + CLAHE raise colour-cast F1 from 0.81 to 0.97.
+   - The clutter filter roughly doubles F1 on cluttered backgrounds (0.35 → 0.66); fine-tuned YOLO reaches 1.00 there.
+   - The Kalman tracker halves identity switches (30 → 13).
+   - Classical runs at about 190 FPS against about 33 FPS for YOLOv8n on a CPU.
 4. **Conclusion:** the two are complementary, so a hybrid is recommended.
 
 **Keywords:** colour image processing, HSV, morphological operations, object tracking, YOLOv8, K-Means.
@@ -55,8 +56,11 @@ Summarise each topic in 1–2 paragraphs and cite it:
 - 3.6 **Evaluation design:**
   - synthetic scene generator and its ground truth
   - the 7 conditions (table)
-  - the 4 methods
-  - metrics (IoU, precision, recall, F1, FPS)
+  - the 6 methods, including the two classical improvements and the fine-tuned YOLO model (how the training data was generated)
+  - 3 repeated runs (mean ± std)
+  - metrics (IoU, precision, recall, F1, confusion matrix, MOTA, FPS)
+  - the tracking videos with an occluder
+  - the hand-labelled photo (`annotate.py`)
   - the real-photo robustness protocol
 - 3.7 **GUI design:** the pages and their features, with screenshots.
 
@@ -69,7 +73,10 @@ Summarise each topic in 1–2 paragraphs and cite it:
   - detection counts (Fig 19)
   - speed (Table 2, Fig 18)
   - HSV vs RGB stability (Fig 16)
-  - real-photo robustness (Table 4, Fig 20)
+  - real-photo robustness (Table 8, Fig 20) and the hand-labelled photo (Table 7)
+  - colour confusion (Fig 21) and colour naming HSV vs CIELAB (Table 5, Fig 24)
+  - ablation study (Table 4, Fig 22)
+  - tracking: MOTA and ID switches (Table 6, Fig 23)
 - 4.5 **Discussion:** why each method wins or loses (copy and adapt the points in `docs/part3_evaluation.md` §3), and the summary "which method when" table.
 - 4.6 **GUI:** screenshots of the seven pages.
 

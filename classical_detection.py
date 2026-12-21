@@ -22,13 +22,17 @@ Run directly for the desktop (OpenCV window) tools:
     python classical_detection.py --track --video v.mp4
 """
 
+from __future__ import annotations
+
 import argparse
 from collections import OrderedDict, deque
 
 import cv2
 import numpy as np
 
-from utils import DRAW_COLOURS, FPSCounter, load_image
+import time
+
+from utils import DRAW_COLOURS, FPSCounter, ThreadedCapture, load_image
 
 # ===========================================================================
 # Default HSV ranges (OpenCV: H 0-179, S 0-255, V 0-255)
@@ -50,7 +54,7 @@ COLOUR_RANGES = {
 # ===========================================================================
 # Step 1-3: pre-processing and thresholding
 # ===========================================================================
-def preprocess(img_bgr, blur_ksize=5):
+def preprocess(img_bgr: np.ndarray, blur_ksize: int = 5) -> np.ndarray:
     """Gaussian blur (reduces noise that would create small false blobs) then HSV."""
     if blur_ksize and blur_ksize > 1:
         k = blur_ksize if blur_ksize % 2 else blur_ksize + 1
@@ -58,7 +62,7 @@ def preprocess(img_bgr, blur_ksize=5):
     return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
 
 
-def threshold_hsv(hsv, lower, upper):
+def threshold_hsv(hsv: np.ndarray, lower: tuple, upper: tuple) -> np.ndarray:
     """Binary mask: 255 where lower <= pixel <= upper (in all 3 channels).
 
     If lower hue > upper hue (e.g. 170 -> 10) the range 'wraps around' the
@@ -75,7 +79,7 @@ def threshold_hsv(hsv, lower, upper):
     return cv2.inRange(hsv, lo1, up1) | cv2.inRange(hsv, lo2, up2)
 
 
-def colour_mask(hsv, colour, s_min=None, v_min=None):
+def colour_mask(hsv: np.ndarray, colour: str, s_min: int | None = None, v_min: int | None = None) -> np.ndarray:
     """Mask for a named colour, optionally overriding the S/V minimums
     (raising V_min helps in bright light, lowering it in dim light)."""
     mask = np.zeros(hsv.shape[:2], np.uint8)
@@ -99,7 +103,8 @@ MORPH_OPS = {
 }
 
 
-def morph(mask, op="opening", ksize=5, iterations=1, shape="ellipse"):
+def morph(mask: np.ndarray, op: str = "opening", ksize: int = 5, iterations: int = 1,
+          shape: str = "ellipse") -> np.ndarray:
     """Apply ONE morphological operation.
 
     erosion  : a pixel stays white only if the whole kernel fits in white ->
@@ -119,7 +124,7 @@ def morph(mask, op="opening", ksize=5, iterations=1, shape="ellipse"):
     return cv2.morphologyEx(mask, MORPH_OPS[op], kernel, iterations=iterations)
 
 
-def clean_mask(mask, ksize=5, open_iter=1, close_iter=2):
+def clean_mask(mask: np.ndarray, ksize: int = 5, open_iter: int = 1, close_iter: int = 2) -> np.ndarray:
     """Standard cleaning used by the detector: opening (remove specks),
     then closing (fill holes caused by highlights/reflections)."""
     if ksize <= 1:
@@ -131,7 +136,7 @@ def clean_mask(mask, ksize=5, open_iter=1, close_iter=2):
 # ===========================================================================
 # Step 5: contours, centroid, shape
 # ===========================================================================
-def classify_shape(contour):
+def classify_shape(contour: np.ndarray) -> str:
     """Classify a contour as triangle / square / rectangle / pentagon / circle.
 
     approxPolyDP (Douglas-Peucker) simplifies the outline to a polygon whose
@@ -158,7 +163,7 @@ def classify_shape(contour):
     return "polygon"
 
 
-def find_objects(mask, min_area=500, max_area=None):
+def find_objects(mask: np.ndarray, min_area: int = 500, max_area: int | None = None) -> list[dict]:
     """Find external contours in a binary mask and describe each object.
 
     Returns a list of dicts: contour, bbox (x, y, w, h), area, centroid (cx, cy),
@@ -183,11 +188,94 @@ def find_objects(mask, min_area=500, max_area=None):
 
 
 # ===========================================================================
+# Improvement 1: clutter filter (region shape and texture)
+# ---------------------------------------------------------------------------
+# On a busy background, random strokes and textured patches that happen to
+# fall inside a colour's HSV range become false detections. They differ from
+# plain objects in two measurable ways:
+#   solidity = area / convex-hull area        (irregular blobs are far below 1)
+#   texture  = mean |Laplacian| of the region after a 9x9 Gaussian blur
+#              (flat paint is smooth; the blur removes fine pixel noise)
+# Sensor noise also raises the texture value, so the texture limit grows with
+# the image's estimated noise level (Immerkaer's method):
+#   max texture = base + k * noise_sigma
+# Thresholds were chosen on tuning scenes (seeds 5000+) that the evaluation
+# never uses. NOTE: natural objects such as fruit are textured and irregular,
+# so this filter is meant for plain objects (balls, blocks, toys); it is
+# therefore OFF by default.
+# ===========================================================================
+CLUTTER_DEFAULTS = {"min_solidity": 0.75, "texture_base": 0.8, "texture_per_noise": 0.06}
+
+
+def noise_sigma(gray: np.ndarray) -> float:
+    """Estimate the standard deviation of image noise (Immerkaer, 1996).
+
+    The 3x3 kernel below is the difference of two Laplacians; it cancels
+    smooth image structure and keeps mostly noise.
+    """
+    k = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], np.float32)
+    h, w = gray.shape[:2]
+    total = np.abs(cv2.filter2D(gray.astype(np.float32), -1, k)).sum()
+    return float(total * np.sqrt(0.5 * np.pi) / (6 * (w - 2) * (h - 2)))
+
+
+def region_features(contour: np.ndarray, smooth_lap: np.ndarray) -> dict:
+    """Solidity and texture (mean |Laplacian| of the blurred image) of one region."""
+    area = cv2.contourArea(contour)
+    hull = cv2.contourArea(cv2.convexHull(contour))
+    mask = np.zeros(smooth_lap.shape[:2], np.uint8)
+    cv2.drawContours(mask, [contour], -1, 255, -1)
+    inner = cv2.erode(mask, np.ones((7, 7), np.uint8))  # ignore the object's own edge
+    sel = inner > 0 if inner.any() else mask > 0
+    return {"solidity": area / hull if hull > 0 else 0.0, "texture": float(smooth_lap[sel].mean())}
+
+
+def filter_clutter(detections: list[dict], img_bgr: np.ndarray, min_solidity: float = 0.75,
+                   texture_base: float = 0.8, texture_per_noise: float = 0.06) -> list[dict]:
+    """Keep only solid, smooth regions. Adds a 'features' dict to every kept detection."""
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    max_texture = texture_base + texture_per_noise * noise_sigma(gray)
+    smooth_lap = np.abs(cv2.Laplacian(cv2.GaussianBlur(gray, (9, 9), 0), cv2.CV_32F))
+    kept = []
+    for d in detections:
+        f = region_features(d["contour"], smooth_lap)
+        if f["solidity"] >= min_solidity and f["texture"] <= max_texture:
+            d["features"] = f
+            kept.append(d)
+    return kept
+
+
+# ===========================================================================
+# Improvement 2: adaptive S / V thresholds
+# ---------------------------------------------------------------------------
+# Fixed S_min / V_min fail when the whole scene is darker or brighter:
+# in low light every object's V drops below V_min. Instead we derive the
+# minimums from the image itself:
+#   V_min = 0.25 x (90th percentile of V)   -> scales with scene brightness
+#   S_min = 0.60 x (Otsu threshold of S)    -> separates grey from colour
+# Both are clipped to sensible limits so a plain image cannot push them to 0.
+# The ratios were chosen on tuning scenes (seeds 5000+), not the test scenes.
+# Adaptive thresholds fix brightness problems; a colour CAST shifts hue and
+# still needs white balance (see colour_processing.gray_world_white_balance).
+# ===========================================================================
+def adaptive_sv(hsv: np.ndarray, v_ratio: float = 0.25, s_ratio: float = 0.60) -> tuple[int, int]:
+    """Return (s_min, v_min) computed from the image's own S and V statistics."""
+    v_min = int(np.clip(v_ratio * np.percentile(hsv[..., 2], 90), 20, 100))
+    otsu, _ = cv2.threshold(hsv[..., 1], 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    s_min = int(np.clip(s_ratio * otsu, 40, 110))
+    return s_min, v_min
+
+
+# ===========================================================================
 # Full detector
 # ===========================================================================
-def detect_colours(img_bgr, colours=None, s_min=None, v_min=None, blur_ksize=5,
-                   morph_ksize=5, min_area=500):
+def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min: int | None = None,
+                   v_min: int | None = None, blur_ksize: int = 5, morph_ksize: int = 5, min_area: int = 500,
+                   adaptive: bool = False, clutter_filter: bool | dict = False) -> tuple[list[dict], dict]:
     """Detect objects of every requested colour.
+
+    adaptive       : derive S_min / V_min from the image (overrides s_min / v_min)
+    clutter_filter : True (default thresholds) or a dict of filter_clutter() arguments
 
     Returns (detections, masks):
       detections : list of dicts (find_objects fields + "colour" + "label")
@@ -195,6 +283,8 @@ def detect_colours(img_bgr, colours=None, s_min=None, v_min=None, blur_ksize=5,
     """
     colours = colours or list(COLOUR_RANGES)
     hsv = preprocess(img_bgr, blur_ksize)
+    if adaptive:
+        s_min, v_min = adaptive_sv(hsv)
     detections, masks = [], {}
     for colour in colours:
         mask = clean_mask(colour_mask(hsv, colour, s_min, v_min), morph_ksize)
@@ -203,10 +293,14 @@ def detect_colours(img_bgr, colours=None, s_min=None, v_min=None, blur_ksize=5,
             obj["colour"] = colour
             obj["label"] = f"{colour.capitalize()} {obj['shape'].capitalize()}"
             detections.append(obj)
+    if clutter_filter:
+        params = clutter_filter if isinstance(clutter_filter, dict) else CLUTTER_DEFAULTS
+        detections = filter_clutter(detections, img_bgr, **params)
     return detections, masks
 
 
-def detect_custom_range(img_bgr, lower, upper, blur_ksize=5, morph_ksize=5, min_area=500):
+def detect_custom_range(img_bgr: np.ndarray, lower: tuple, upper: tuple, blur_ksize: int = 5,
+                        morph_ksize: int = 5, min_area: int = 500) -> tuple[list[dict], np.ndarray, np.ndarray]:
     """Detection with a user-chosen HSV range (used by the sliders/trackbars).
     Returns (detections, raw_mask, cleaned_mask)."""
     hsv = preprocess(img_bgr, blur_ksize)
@@ -219,7 +313,7 @@ def detect_custom_range(img_bgr, lower, upper, blur_ksize=5, morph_ksize=5, min_
     return dets, raw, cleaned
 
 
-def count_by_colour(detections):
+def count_by_colour(detections: list[dict]) -> dict[str, int]:
     """{'red': 2, 'blue': 1, ...} sorted by colour name."""
     counts = {}
     for d in detections:
@@ -230,7 +324,8 @@ def count_by_colour(detections):
 # ===========================================================================
 # Drawing
 # ===========================================================================
-def draw_detections(img_bgr, detections, show_contour=True, show_counts=True, fps=None):
+def draw_detections(img_bgr: np.ndarray, detections: list[dict], show_contour: bool = True,
+                    show_counts: bool = True, fps: float | None = None) -> np.ndarray:
     """Draw boxes, contours, centroids, labels and a count panel. Returns a copy."""
     out = img_bgr.copy()
     for d in detections:
@@ -287,14 +382,14 @@ class CentroidTracker:
     Every track keeps a deque of its last trail_length centroids -> trail.
     """
 
-    def __init__(self, max_distance=80, max_missing=10, trail_length=40):
+    def __init__(self, max_distance: float = 80, max_missing: int = 10, trail_length: int = 40):
         self.max_distance = max_distance
         self.max_missing = max_missing
         self.trail_length = trail_length
         self.next_id = 0
         self.tracks = OrderedDict()   # id -> {"centroid","colour","missing","trail"}
 
-    def update(self, detections):
+    def update(self, detections: list[dict]) -> list[dict]:
         """Match detections to tracks; adds d["track_id"] to each detection."""
         unmatched = set(range(len(detections)))
         pairs = []
@@ -329,7 +424,7 @@ class CentroidTracker:
             self.next_id += 1
         return detections
 
-    def draw_trails(self, img):
+    def draw_trails(self, img: np.ndarray) -> np.ndarray:
         """Draw each track's trail; older points are thinner."""
         for tid, t in self.tracks.items():
             col = DRAW_COLOURS.get(t["colour"], (255, 255, 255))
@@ -345,7 +440,7 @@ class CentroidTracker:
         return img
 
 
-def process_frame(frame, tracker=None, fps=None, **detect_kwargs):
+def process_frame(frame: np.ndarray, tracker=None, fps: float | None = None, **detect_kwargs) -> np.ndarray:
     """Detect + (optionally) track + draw on one video frame.
     Returns (annotated_frame, detections)."""
     dets, _ = detect_colours(frame, **detect_kwargs)
@@ -361,7 +456,7 @@ def process_frame(frame, tracker=None, fps=None, **detect_kwargs):
 # Desktop tools (OpenCV windows) - need a display; the Streamlit app has
 # slider equivalents for these.
 # ===========================================================================
-def run_trackbar_tuner(image_path=None, camera_index=0):
+def run_trackbar_tuner(image_path: str | None = None, camera_index: int = 0) -> None:
     """Interactive HSV range picker with OpenCV trackbars.
 
     Move the sliders until only your object is white in the mask.
@@ -408,17 +503,26 @@ def run_trackbar_tuner(image_path=None, camera_index=0):
     cv2.destroyAllWindows()
 
 
-def run_live_tracking(source=0, colours=None, save_path=None):
+def run_live_tracking(source: int | str = 0, colours: list[str] | None = None, save_path: str | None = None,
+                      tracker_kind: str = "kalman") -> None:
     """Real-time detection + tracking with motion trails on webcam or a video.
-    Keys: 'q'/ESC quit, 'c' clear trails."""
-    cap = cv2.VideoCapture(source)
+
+    tracker_kind: "kalman" (improvement 6) or "centroid" (original). A webcam is
+    read in a background thread (improvement 11). Keys: 'q'/ESC quit, 'c' clear trails.
+    """
+    from tracking import make_tracker
+    is_camera = isinstance(source, int)
+    cap = ThreadedCapture(source) if is_camera else cv2.VideoCapture(source)
     if not cap.isOpened():
         raise SystemExit(f"Could not open video source: {source}")
-    tracker, fps = CentroidTracker(), FPSCounter()
+    tracker, fps = make_tracker(tracker_kind), FPSCounter()
     writer = None
     while True:
         ok, frame = cap.read()
         if not ok:
+            if is_camera and cap.running:  # no new camera frame yet
+                time.sleep(0.005)
+                continue
             break
         out, _ = process_frame(frame, tracker, fps=fps.tick(), colours=colours)
         if save_path:
@@ -431,7 +535,7 @@ def run_live_tracking(source=0, colours=None, save_path=None):
         if key in (ord("q"), 27):
             break
         if key == ord("c"):
-            tracker = CentroidTracker()
+            tracker = make_tracker(tracker_kind)
     cap.release()
     if writer:
         writer.release()
@@ -445,10 +549,11 @@ if __name__ == "__main__":
     ap.add_argument("--image", help="image for the tuner (default: webcam)")
     ap.add_argument("--video", help="video file for tracking (default: webcam)")
     ap.add_argument("--save", help="save the tracking output video to this path")
+    ap.add_argument("--tracker", choices=["kalman", "centroid"], default="kalman", help="tracking method")
     args = ap.parse_args()
     if args.tune:
         run_trackbar_tuner(args.image)
     elif args.track:
-        run_live_tracking(args.video if args.video else 0, save_path=args.save)
+        run_live_tracking(args.video if args.video else 0, save_path=args.save, tracker_kind=args.tracker)
     else:
         ap.print_help()

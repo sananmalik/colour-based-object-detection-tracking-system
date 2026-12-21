@@ -190,6 +190,7 @@ def fig_scratch_vs_opencv(img):
 
 # ---------------------------------------------------------------------------
 def main():
+    """Run every Part 1 demonstration and save the figures."""
     global plt
     parser = argparse.ArgumentParser(description="Part 1 - colour image processing demo")
     parser.add_argument("--image", help="path to an input image")

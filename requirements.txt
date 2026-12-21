@@ -1,10 +1,13 @@
 # Smart Colour-Based Object Detection & Tracking System
 # CPU-only; tested with Python 3.10 - 3.13
-opencv-python>=4.8        # on a headless server use opencv-python-headless instead
+opencv-python>=4.8        # needs libgl1 on Linux servers (see packages.txt)
 numpy>=1.24
 matplotlib>=3.7
 streamlit>=1.50           # GUI (Part 4)
 plotly>=5.18              # interactive charts in the GUI
-streamlit-image-comparison>=0.0.4  # before/after slider in the GUI
+streamlit-image-coordinates>=0.4  # click-to-pick colour in the GUI
 ultralytics>=8.1          # YOLOv8 (Part 2B) - installs PyTorch (CPU build is fine)
 pandas>=2.0               # results tables (Part 3)
+lap>=0.5                  # Hungarian assignment for the Kalman tracker (greedy fallback if missing)
+onnx>=1.15                # ONNX export of YOLOv8 (optional speed-up)
+onnxruntime>=1.17         # runs the exported ONNX model

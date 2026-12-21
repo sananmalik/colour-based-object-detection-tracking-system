@@ -47,13 +47,14 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 - **Visual:** `outputs/part2/12_yolo_colour.png` and `12b_kmeans_palettes.png`
 
 ### Slide 8: Evaluation results (Part 3)
-- 40 synthetic scenes × 7 conditions, with ground truth; metric: F1 at IoU ≥ 0.5 with the correct colour
-- **Visual:** `outputs/part3/17_f1_by_condition.png` (main chart) and `18_fps_chart.png`
+- 40 synthetic scenes × 7 conditions × 3 runs, with ground truth; metric: F1 at IoU ≥ 0.5 with the correct colour
+- **Visual:** `outputs/part3/17_f1_by_condition.png` (main chart), `22_ablation.png` and `23_tracking.png`
 - Key numbers:
-  - HSV vs RGB in bright light: 0.82 vs 0.03
-  - Enhancement improves low light from 0.54 to 0.78
-  - Classical ≈160 FPS vs YOLO ≈25 FPS
-  - Clutter: classical drops to 0.37
+  - HSV vs RGB in bright light: 0.83 vs 0.06
+  - Adaptive thresholds: low light 0.53 → 1.00; clutter filter: 0.35 → 0.66
+  - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.12)
+  - Kalman tracker: 13 ID switches vs 30
+  - Classical ≈190 FPS vs YOLO ≈33 FPS (ONNX was not faster)
 
 ### Slide 9: GUI demo (Part 4)
 - Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video
@@ -61,12 +62,13 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 - Live demo plan (about 2 min):
   1. Colour Detection page: move the H slider and watch the mask.
   2. Set "Simulate lighting" to low light → detections drop → tick "Enhance first" → they come back.
-  3. YOLO Detection page: filter to "red".
+  3. Click on an object in "Pick a colour" to set the HSV range automatically.
+  4. YOLO Detection page: switch to the fine-tuned model and filter to "red".
 
 ### Slide 10: Conclusion, limitations and future work
 - **Conclusion:** HSV makes classical detection robust to lighting, and it is fast and explainable. YOLO adds object understanding at about 6× the cost. A **hybrid** is best.
-- **Limitations:** fixed thresholds, same-coloured clutter, simple tracker, COCO-only classes, synthetic test set
-- **Future work:** adaptive thresholds, colour naming in LAB, Kalman/SORT tracking, fine-tuning YOLO, mAP on real labelled data
+- **Limitations:** mostly synthetic test set (one labelled real photo), fine-tuned YOLO tested on the same kind of images, improvements interact
+- **Future work:** label 50+ real photos, fine-tune on real objects, choose enhancement automatically, OpenVINO
 - End with: "Thank you, questions?"
 
 ---

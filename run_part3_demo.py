@@ -2,14 +2,19 @@
 run_part3_demo.py
 -----------------
 Runs all PART 3 experiments from evaluation.py and writes to outputs/part3/:
-  CSV files       accuracy.csv, real_robustness.csv, fps.csv, brightness_sweep.csv
+  CSV files       accuracy.csv (mean of 3 runs), accuracy_runs.csv, confusion.csv,
+                  ablation.csv, naming.csv, tracking.csv, real_labelled.csv,
+                  real_robustness.csv, fps.csv, brightness_sweep.csv
   results_table.md   all tables in markdown (paste into the report)
   Figures         15 condition examples      16 HSV vs RGB under brightness change
-                  17 F1 by condition          18 FPS chart
+                  17 F1 by condition (+- std) 18 FPS chart
                   19 detection count chart    20 robustness on real photos
+                  21 colour confusion matrices
+                  22 ablation study           23 tracking (MOTA, ID switches)
+                  24 colour naming HSV vs LAB
 
 Usage
-    python run_part3_demo.py           # full run (~1-3 min on a laptop CPU)
+    python run_part3_demo.py           # full run (~10-15 min on a laptop CPU)
     python run_part3_demo.py --quick   # fewer images/frames
     python run_part3_demo.py --no-yolo # classical methods only
 """
@@ -28,12 +33,15 @@ from utils import bgr_to_rgb  # noqa: E402
 OUT = ev.OUT
 
 # ---- Chart style: one fixed colour per method on every chart ---------------
-METHOD_COLOURS = {
-    "RGB threshold": "#257de0",       # slot 1 blue
-    "HSV threshold": "#f47230",       # slot 2 orange
-    "HSV + enhancement": "#00b894",   # slot 3 aqua
-    "YOLOv8n + K-Means": "#f2a600",   # slot 4 yellow
+METHOD_COLOURS = {                     # listed in palette order, so neighbouring bars stay distinguishable
+    "RGB threshold": "#257de0",        # slot 1 blue
+    "HSV threshold": "#f47230",        # slot 2 orange
+    "HSV + enhancement": "#00b894",    # slot 3 aqua
+    "HSV improved": "#f2a600",         # slot 4 yellow
+    "YOLOv8n + K-Means": "#ee7fac",    # slot 5 magenta
+    "YOLOv8n fine-tuned": "#008a17",   # slot 6 green
 }
+SEQ_CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("seq_blue", ["#ffffff", "#257de0", "#0b3c78"])
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 plt.rcParams.update({
     "axes.edgecolor": "#bbbbbb", "axes.labelcolor": TEXT2, "xtick.color": TEXT2, "ytick.color": TEXT2,
@@ -50,15 +58,19 @@ def _save(fig, name):
     print(f"  saved outputs/part3/{name}")
 
 
-def grouped_bars(ax, df, x_col, y_col, methods, ylabel, ylim=None):
-    """Grouped bar chart with a thin white gap between neighbouring bars."""
+def grouped_bars(ax, df, x_col, y_col, methods, ylabel, ylim=None, err_col=None, colours=None):
+    """Grouped bar chart with a thin white gap between neighbouring bars (optional error bars)."""
+    colours = colours or METHOD_COLOURS
     cats = list(dict.fromkeys(df[x_col]))
     x = np.arange(len(cats))
     width = 0.8 / len(methods)
     for i, m in enumerate(methods):
-        vals = [df[(df[x_col] == c) & (df["method"] == m)][y_col].mean() for c in cats]
+        sel = [(df[x_col] == c) & (df["method"] == m) for c in cats]
+        vals = [df[s_][y_col].mean() for s_ in sel]
+        errs = [df[s_][err_col].mean() for s_ in sel] if err_col else None
         xs = x + (i - (len(methods) - 1) / 2) * width
-        ax.bar(xs, vals, width, label=m, color=METHOD_COLOURS[m], edgecolor="white", linewidth=1.5)
+        ax.bar(xs, vals, width, label=m, color=colours[m], edgecolor="white", linewidth=1.5,
+               yerr=errs, error_kw=dict(ecolor="#444444", elinewidth=1, capsize=2))
         for xi, v in zip(xs, vals):  # a zero bar is invisible, so print an explicit 0 / n/a
             if np.isnan(v) or v < 0.005:
                 ax.text(xi, 0, "n/a" if np.isnan(v) else "0", ha="center", va="bottom", fontsize=7, color=TEXT2)
@@ -66,12 +78,13 @@ def grouped_bars(ax, df, x_col, y_col, methods, ylabel, ylim=None):
     ax.set_ylabel(ylabel)
     if ylim:
         ax.set_ylim(*ylim)
-    ax.legend(ncol=len(methods), loc="upper center", bbox_to_anchor=(0.5, 1.13))
+    ax.legend(ncol=min(len(methods), 6), loc="upper center", bbox_to_anchor=(0.5, 1.13))
     return x, width
 
 
 # ---------------------------------------------------------------------------
 def fig_conditions():
+    """Figure 15: example scenes under each lighting condition."""
     ex = ev.make_condition_examples()
     fig, axes = plt.subplots(2, 4, figsize=(17, 7.2))
     for ax, (cond, _, drawn) in zip(axes.ravel(), ex):
@@ -85,6 +98,7 @@ def fig_conditions():
 
 
 def fig_brightness(sweep, colour):
+    """Figure 16: RGB vs HSV values as brightness drops."""
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.4))
     b = sweep["brightness"]
 
@@ -125,21 +139,24 @@ def fig_brightness(sweep, colour):
 
 
 def fig_f1(acc, methods):
-    fig, ax = plt.subplots(figsize=(14, 4.8))
-    grouped_bars(ax, acc, "condition", "f1", methods, "F1 score (IoU >= 0.5 and correct colour)", (0, 1.05))
-    ax.set_title("Detection accuracy by condition (synthetic scenes with ground truth)", pad=32)
+    """Figure 17: F1 by condition with error bars."""
+    fig, ax = plt.subplots(figsize=(15, 4.8))
+    grouped_bars(ax, acc, "condition", "f1", methods, "F1 score (IoU >= 0.5 and correct colour)", (0, 1.08),
+                 err_col="f1_std" if "f1_std" in acc else None)
+    ax.set_title("Detection accuracy by condition (mean of 3 independent test sets; error bar = 1 std)", pad=32)
     fig.tight_layout()
     _save(fig, "17_f1_by_condition.png")
 
 
 def fig_fps(fps):
+    """Figure 18: speed of each method on the CPU."""
     fps = fps.sort_values("fps")
     fig, ax = plt.subplots(figsize=(10, 0.55 * len(fps) + 1.2))
     cols = [METHOD_COLOURS["YOLOv8n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
             for m in fps["method"]]
     ax.barh(fps["method"], fps["fps"], color=cols, edgecolor="white", linewidth=1.5, height=0.6)
-    for i, (f, ms) in enumerate(zip(fps["fps"], fps["ms_per_frame"])):
-        ax.text(f, i, f"  {f:.0f} FPS  ({ms:.1f} ms)", va="center", color=TEXT, fontsize=9)
+    for i, (f, ms, sd) in enumerate(zip(fps["fps"], fps["ms_per_frame"], fps.get("ms_std", fps["fps"] * 0))):
+        ax.text(f, i, f"  {f:.0f} FPS  ({ms:.1f} +- {sd:.1f} ms)", va="center", color=TEXT, fontsize=9)
     ax.set_xlabel("Frames per second on CPU, 640x480 (higher is better)")
     ax.grid(axis="x", color=GRID)
     ax.grid(axis="y", visible=False)
@@ -156,6 +173,7 @@ def fig_fps(fps):
 
 
 def fig_counts(acc, methods):
+    """Figure 19: detections per image vs ground truth."""
     fig, ax = plt.subplots(figsize=(14, 4.8))
     x, w = grouped_bars(ax, acc, "condition", "detections_per_image", methods, "Detections per image")
     gt = acc.groupby("condition", sort=False)["gt_per_image"].first().values
@@ -169,42 +187,145 @@ def fig_counts(acc, methods):
     _save(fig, "19_detection_count.png")
 
 
+REAL_COLOURS = {"HSV threshold": "#257de0", "HSV + enhancement": "#f47230", "HSV adaptive": "#00b894",
+                "YOLOv8n + K-Means": "#f2a600", "YOLOv8n + K-Means (LAB naming)": "#ee7fac"}
+
+
 def fig_real(real):
-    methods = [m for m in METHOD_COLOURS if m in set(real["method"])]
+    """Figure 20: real-photo robustness."""
+    methods = [m for m in REAL_COLOURS if m in set(real["method"])]
     fig, axes = plt.subplots(1, 2, figsize=(16, 4.6))
-    grouped_bars(axes[0], real, "condition", "kept_%", methods, "Objects still detected (%)", (0, 105))
+    grouped_bars(axes[0], real, "condition", "kept_%", methods, "Objects still detected (%)", (0, 105),
+                 colours=REAL_COLOURS)
     axes[0].set_title("Real photos: objects kept vs. the normal-light result", pad=32)
-    grouped_bars(axes[1], real, "condition", "same_colour_%", methods, "Same colour label (%)", (0, 105))
+    grouped_bars(axes[1], real, "condition", "same_colour_%", methods, "Same colour label (%)", (0, 105),
+                 colours=REAL_COLOURS)
     axes[1].set_title("Real photos: colour label unchanged", pad=32)
     fig.tight_layout()
     _save(fig, "20_real_photo_robustness.png")
 
 
+def _heatmap(ax, table, fmt="{:.2f}", vmax=1.0):
+    """Annotated heatmap with a single-hue sequential scale (light = low, dark = high)."""
+    vals = table.values.astype(float)
+    ax.imshow(vals, cmap=SEQ_CMAP, vmin=0, vmax=vmax, aspect="auto")
+    ax.set_xticks(range(table.shape[1]), [str(c).replace(" ", "\n", 1) for c in table.columns])
+    ax.set_yticks(range(table.shape[0]), table.index)
+    ax.grid(False)
+    for i in range(vals.shape[0]):
+        for j in range(vals.shape[1]):
+            v = vals[i, j]
+            ax.text(j, i, fmt.format(v), ha="center", va="center", fontsize=8,
+                    color="white" if v > 0.55 * vmax else TEXT)
+
+
+def fig_confusion(confusion, methods):
+    """Figure 21: colour confusion matrices."""
+    shown = [m for m in methods if m in set(confusion["method"])]
+    fig, axes = plt.subplots(1, len(shown), figsize=(4.6 * len(shown), 4.2))
+    axes = np.atleast_1d(axes)
+    for ax, m in zip(axes, shown):
+        _heatmap(ax, ev.confusion_matrix(confusion, m))
+        ax.set_title(m)
+        ax.set_xlabel("Predicted colour")
+        ax.set_ylabel("True colour")
+    fig.suptitle("Colour confusion (objects found with IoU >= 0.5; each row sums to 1)", fontsize=12)
+    fig.tight_layout()
+    _save(fig, "21_colour_confusion.png")
+
+
+def fig_ablation(abl):
+    """Figure 22: ablation study heatmap."""
+    table = abl.pivot(index="variant", columns="condition", values="f1")
+    table = table.reindex(index=list(ev.ABLATION), columns=ev.ALL_CONDITIONS)
+    fig, ax = plt.subplots(figsize=(13, 5))
+    _heatmap(ax, table)
+    ax.set_title("Ablation study: F1 of the HSV pipeline with one step changed at a time")
+    fig.tight_layout()
+    _save(fig, "22_ablation.png")
+
+
+def fig_tracking(trk):
+    """Figure 23: tracking accuracy (MOTA and ID switches)."""
+    fig, axes = plt.subplots(1, 2, figsize=(15, 0.5 * len(trk) + 1.6), sharey=True)
+    y = np.arange(len(trk))[::-1]
+    cols = ["#f2a600" if m.startswith("YOLO") else "#f47230" for m in trk["method"]]
+    axes[0].barh(y, trk["MOTA"], color=cols, height=0.6, edgecolor="white")
+    for yi, v in zip(y, trk["MOTA"]):
+        axes[0].text(v, yi, f" {v:.2f}", va="center", fontsize=9, color=TEXT)
+    axes[0].set_xlim(0, 1.1)
+    axes[0].set_xlabel("MOTA (higher is better)")
+    axes[0].set_yticks(y, trk["method"])
+    axes[1].barh(y, trk["ID switches"], color=cols, height=0.6, edgecolor="white")
+    for yi, v in zip(y, trk["ID switches"]):
+        axes[1].text(v, yi, f" {v}", va="center", fontsize=9, color=TEXT)
+    axes[1].set_xlabel("Identity switches (lower is better)")
+    axes[1].set_xlim(0, trk["ID switches"].max() * 1.2 + 1)
+    for ax in axes:
+        ax.grid(axis="x", color=GRID)
+        ax.grid(axis="y", visible=False)
+    fig.suptitle("Tracking on synthetic videos with an occluding bar (ground-truth identities)", fontsize=12)
+    fig.tight_layout()
+    _save(fig, "23_tracking.png")
+
+
+def fig_naming(naming):
+    """Figure 24: HSV vs CIELAB colour naming accuracy."""
+    long = naming.melt(id_vars="condition", value_vars=["HSV rules", "CIELAB distance"], var_name="method",
+                       value_name="accuracy")
+    colours = {"HSV rules": "#257de0", "CIELAB distance": "#f47230"}
+    fig, ax = plt.subplots(figsize=(13, 4.4))
+    grouped_bars(ax, long, "condition", "accuracy", list(colours), "Correct colour name (%)", (0, 108),
+                 colours=colours)
+    ax.set_title("Colour naming given the correct box: HSV hue rules vs CIELAB distance", pad=32)
+    fig.tight_layout()
+    _save(fig, "24_colour_naming.png")
+
+
 # ---------------------------------------------------------------------------
 def main():
+    """Run every Part 3 experiment and save the CSVs, tables and figures."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="fewer test images / frames")
     ap.add_argument("--no-yolo", action="store_true", help="skip YOLO (no PyTorch needed)")
     args = ap.parse_args()
-    n_img, n_frames = (10, 30) if args.quick else (40, 100)
-    methods = {k: v for k, v in ev.METHODS.items() if not (args.no_yolo and "YOLO" in k)}
+    n_img, n_frames, n_seq = (10, 30, 2) if args.quick else (40, 100, 5)
+    methods = ev.default_methods(include_yolo=not args.no_yolo)
     OUT.mkdir(parents=True, exist_ok=True)
 
-    print("1) Accuracy on synthetic scenes ...")
-    acc = ev.run_accuracy(n_images=n_img, methods=methods)
+    print("1) Accuracy on synthetic scenes (3 independent runs) ...")
+    acc, runs, confusion = ev.run_accuracy_repeated(n_images=n_img, methods=methods)
     acc.to_csv(OUT / "accuracy.csv", index=False)
+    runs.to_csv(OUT / "accuracy_runs.csv", index=False)
+    confusion.to_csv(OUT / "confusion.csv", index=False)
 
-    print("2) Brightness sweep (HSV vs RGB) ...")
+    print("2) Ablation study ...")
+    abl = ev.run_ablation(n_images=n_img)
+    abl.to_csv(OUT / "ablation.csv", index=False)
+
+    print("3) Brightness sweep (HSV vs RGB) ...")
     sweep, colour = ev.run_brightness_sweep()
     sweep.to_csv(OUT / "brightness_sweep.csv", index=False)
 
-    print("3) Speed ...")
+    print("4) Colour naming (HSV vs LAB) ...")
+    naming = ev.run_naming(n_images=n_img)
+    naming.to_csv(OUT / "naming.csv", index=False)
+
+    print("5) Tracking ...")
+    trk = ev.run_tracking(n_sequences=n_seq, include_yolo=not args.no_yolo)
+    trk.to_csv(OUT / "tracking.csv", index=False)
+
+    print("6) Speed ...")
     fps = ev.run_fps(n_frames, include_yolo=not args.no_yolo)
     fps.to_csv(OUT / "fps.csv", index=False)
 
+    print("7) Hand-labelled real photos ...")
+    lab = ev.run_real_labelled(include_yolo=not args.no_yolo)
+    lab.to_csv(OUT / "real_labelled.csv", index=False)
+
     real = None
     if not args.no_yolo:
-        print("4) Robustness on real photos ...")
+        print("8) Robustness on real photos ...")
         real = ev.run_real_robustness()
         real.to_csv(OUT / "real_robustness.csv", index=False)
 
@@ -216,29 +337,43 @@ def main():
     fig_counts(acc, list(methods))
     if real is not None:
         fig_real(real)
+    fig_confusion(confusion, [m for m in ("HSV threshold", "HSV improved", "YOLOv8n fine-tuned") if m in methods])
+    fig_ablation(abl)
+    fig_tracking(trk)
+    fig_naming(naming)
 
     # ---- markdown tables ------------------------------------------------------
-    f1 = acc.pivot(index="condition", columns="method", values="f1").reindex(acc["condition"].unique())
-    f1 = f1[list(methods)].reset_index()
-    detail = acc[["condition", "method", "precision", "recall", "f1", "fp", "fn", "shape_accuracy"]]
+    order = list(acc["condition"].unique())
+    f1 = acc.pivot(index="condition", columns="method", values="f1").reindex(order)[list(methods)]
+    sd = acc.pivot(index="condition", columns="method", values="f1_std").reindex(order)[list(methods)]
+    f1_pm = f1.copy().astype(object)
+    for c in f1.columns:
+        f1_pm[c] = [f"{m:.2f} +- {s_:.2f}" for m, s_ in zip(f1[c], sd[c])]
+    f1_pm = f1_pm.reset_index()
+    detail = acc[["condition", "method", "precision", "recall", "f1", "f1_std", "shape_accuracy"]]
+    abl_t = abl.pivot(index="variant", columns="condition", values="f1").reindex(
+        index=list(ev.ABLATION), columns=ev.ALL_CONDITIONS).reset_index()
     md = ["# Part 3 results (generated by run_part3_demo.py)\n",
-          f"Synthetic test set: {n_img} scenes per condition, "
-          f"{acc['gt_per_image'].iloc[0] * n_img:.0f} objects in the normal set.\n",
-          "## Table 1: F1 score by condition\n", ev.df_to_markdown(f1),
-          "\n## Table 2: Speed (CPU, 640x480)\n", ev.df_to_markdown(fps, "{:.1f}"),
-          "\n## Table 3: Full accuracy details\n", ev.df_to_markdown(detail)]
+          f"Synthetic test sets: 3 independent runs x {n_img} scenes per condition "
+          f"(about {acc['gt_per_image'].iloc[0] * n_img:.0f} objects per run in the normal set). "
+          "Values are mean +- standard deviation over the 3 runs.\n",
+          "## Table 1: F1 score by condition\n", ev.df_to_markdown(f1_pm),
+          "\n## Table 2: Speed (CPU, 640x480, mean of 5 timings)\n", ev.df_to_markdown(fps, "{:.1f}"),
+          "\n## Table 3: Full accuracy details\n", ev.df_to_markdown(detail),
+          "\n## Table 4: Ablation study (F1, one run)\n", ev.df_to_markdown(abl_t),
+          "\n## Table 5: Colour naming accuracy given the true box (%)\n", ev.df_to_markdown(naming, "{:.0f}"),
+          "\n## Table 6: Tracking on synthetic videos with occlusion\n", ev.df_to_markdown(trk, "{:.2f}"),
+          "\n## Table 7: Hand-labelled real photos (IoU >= 0.5 and correct colour)\n",
+          ev.df_to_markdown(lab, "{:.2f}")]
     if real is not None:
-        md += ["\n## Table 4: Robustness on real photos (bus.jpg, zidane.jpg, fruits.jpg)\n",
+        md += ["\n## Table 8: Robustness on real photos (bus.jpg, zidane.jpg, fruits.jpg)\n",
                ev.df_to_markdown(real[["condition", "method", "reference_objects", "kept_%", "same_colour_%"]],
                                  "{:.0f}")]
     (OUT / "results_table.md").write_text("\n".join(md) + "\n")
     print("  saved outputs/part3/results_table.md\n")
-    print(f1.round(2).to_string(index=False))
-    print()
-    print(fps.round(1).to_string(index=False))
-    if real is not None:
+    for df in (f1_pm, fps.round(1), trk.round(3), naming.round(0), lab.round(2), abl_t.round(2)):
+        print(df.to_string(index=False))
         print()
-        print(real[["condition", "method", "kept_%", "same_colour_%"]].round(0).to_string(index=False))
 
 
 if __name__ == "__main__":

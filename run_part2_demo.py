@@ -47,6 +47,7 @@ def _show(ax, img, title):
 # Classical
 # ---------------------------------------------------------------------------
 def fig_pipeline():
+    """Figure: each step of the classical HSV pipeline."""
     img = add_salt_pepper_noise(make_test_image(), 0.02)  # noise -> morphology has work to do
     hsv = cd.preprocess(img, blur_ksize=1)               # no blur so the noise is visible
     raw = cd.colour_mask(hsv, "red")
@@ -73,6 +74,7 @@ def fig_pipeline():
 
 
 def fig_morphology():
+    """Figure: effect of opening and closing on a noisy mask."""
     hsv = cd.preprocess(add_salt_pepper_noise(make_test_image(), 0.03), 1)
     raw = cd.colour_mask(hsv, "blue")
     # Punch some holes in the mask to show what closing does
@@ -91,6 +93,7 @@ def fig_morphology():
 
 
 def fig_classical_results():
+    """Figure: classical detection results on the sample images."""
     synth = make_test_image()
     fruits = get_default_image()
     d1, m1 = cd.detect_colours(synth)
@@ -109,6 +112,7 @@ def fig_classical_results():
 
 
 def fig_tracking():
+    """Figure: centroid tracking trails on the test video."""
     video = make_test_video()
     cap = cv2.VideoCapture(str(video))
     tracker = cd.CentroidTracker(trail_length=60)
@@ -152,6 +156,7 @@ def copy_yolo_samples():
 
 
 def fig_yolo():
+    """Figure: YOLOv8 detections with dominant colours."""
     import yolo_detection as yd
     copy_yolo_samples()
     det = yd.YOLODetector(conf=0.35)

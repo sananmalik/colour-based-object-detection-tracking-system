@@ -6,8 +6,8 @@
 
 This project detects, labels, counts and tracks objects by their **colour** in two ways and compares them:
 
-1. **Classical DIP:** colour-space conversion, HSV thresholding, morphology, contours, moments and a centroid tracker. Every step is written and explained by us.
-2. **Deep learning:** a pre-trained **YOLOv8n** detector. Each object's dominant colour is found with **K-Means** (written in NumPy), giving labels like "Blue Bus".
+1. **Classical DIP:** colour-space conversion, HSV thresholding (with optional adaptive thresholds), morphology, contours, moments, a clutter filter and a Kalman-filter tracker. Every step is written and explained by us.
+2. **Deep learning:** **YOLOv8n**, both the pre-trained COCO model and a copy we fine-tuned on our shapes. Each object's dominant colour is found with **K-Means** (written in NumPy) and named in HSV or CIELAB, giving labels like "Blue Bus". Tracking uses ByteTrack or our Kalman tracker.
 
 A Part 1 module demonstrates the colour image processing syllabus: colour spaces, histograms, equalization, enhancement, filtering and pseudo-colouring. It includes operations **implemented from scratch** and compared with OpenCV. Everything runs on a **normal laptop CPU** (no GPU needed) and can be used through a **Streamlit GUI**.
 
@@ -19,32 +19,42 @@ A Part 1 module demonstrates the colour image processing syllabus: colour spaces
 
 All results are reproducible with `python run_part3_demo.py`. The full tables are in [`outputs/part3/results_table.md`](outputs/part3/results_table.md).
 
-**F1 score on 40 synthetic scenes per condition (234 objects):**
+**F1 score on synthetic scenes** (40 per condition, mean of 3 independent runs; standard deviations are at most 0.04):
 
-| Condition | RGB threshold | **HSV threshold** | **HSV + enhancement** | YOLOv8n + K-Means |
-|---|---|---|---|---|
-| normal | 1.00 | 1.00 | 1.00 | 0.12 |
-| low light | 0.00 | 0.54 | **0.78** | 0.03 |
-| bright light | 0.03 | **0.82** | **0.82** | 0.12 |
-| shadow | 0.66 | **1.00** | 0.97 | 0.16 |
-| colour cast | 0.94 | 0.81 | **0.97** | 0.03 |
-| noise | 1.00 | 1.00 | 0.91 | 0.00 |
-| cluttered background | **0.66** | 0.37 | 0.34 | 0.11 |
+| Condition | RGB | HSV | HSV + enhancement | **HSV improved** | YOLO (COCO) | **YOLO fine-tuned** |
+|---|---|---|---|---|---|---|
+| normal | 1.00 | 1.00 | 1.00 | 0.97 | 0.14 | 1.00 |
+| low light | 0.00 | 0.53 | 0.78 | **1.00** | 0.01 | 0.71 |
+| bright light | 0.06 | **0.83** | **0.83** | 0.81 | 0.14 | 0.77 |
+| shadow | 0.65 | **0.99** | 0.97 | 0.97 | 0.14 | 0.94 |
+| colour cast | 0.95 | 0.81 | **0.97** | 0.73 | 0.07 | 0.84 |
+| noise | 1.00 | 1.00 | 0.91 | 0.95 | 0.00 | 1.00 |
+| cluttered background | 0.65 | 0.35 | 0.33 | 0.66 | 0.12 | **1.00** |
+
+"HSV improved" = adaptive S/V thresholds + clutter filter. "YOLO fine-tuned" was trained on synthetic scenes of the same kind (different seeds), so its scores are optimistic.
+
+**Tracking** (5 synthetic videos with an occluder): the Kalman tracker has **13 identity switches against 30** for the original centroid tracker, at the same MOTA (0.87). Running detection every 2nd frame doubles the speed for 0.02 MOTA.
+
+**Colour naming** given the true box: CIELAB distance is correct for 98 % of objects in low light, against 71 % for the HSV rules.
 
 **Speed on CPU (640×480):**
 
 | Method | FPS |
 |---|---|
-| Classical, 6 colours | ≈160 |
-| Classical, 6 colours + tracking | ≈145 |
-| YOLOv8n at 320 px | ≈50 |
-| YOLOv8n at 640 px | ≈25 |
+| Classical, 6 colours | ≈190 |
+| Classical, 6 colours + Kalman tracking | ≈150 |
+| Classical improved (adaptive + clutter filter) | ≈110 |
+| YOLOv8n at 320 px | ≈75 |
+| YOLOv8n at 640 px, every 2nd frame | ≈49 |
+| YOLOv8n at 640 px | ≈33 |
+| YOLOv8n at 640 px, ONNX Runtime | ≈27 (slower here) |
 
 **Main findings:**
 - **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
-- **Part 1 enhancement** (Gray-World + CLAHE) fixes colour casts and dark scenes, but amplifies noise.
-- **Classical methods fail on cluttered backgrounds**, because any same-coloured blob becomes a detection.
-- **YOLO finds real objects reliably under lighting changes** but knows only the 80 COCO classes, so it can't find abstract shapes. Its K-Means colour names also change with lighting.
+- **Each improvement fixes one condition:** adaptive thresholds fix low light, the clutter filter doubles F1 on clutter, enhancement fixes colour casts. The ablation study shows that combining all of them is not best everywhere.
+- **Fine-tuning turns YOLO from useless on our shapes (0.14) into the best method on cluttered scenes (1.00)**, but it misses partly hidden objects.
+- **ONNX Runtime was not faster than PyTorch on our CPU**; skipping frames was.
+- **Only one real photo is hand-labelled so far**, so the real-photo accuracy numbers are only indicative.
 
 These numbers come from our test machine. Accuracy numbers are deterministic, but FPS depends on your computer.
 
@@ -59,14 +69,22 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 ├── colour_processing.py      # Part 1 - colour spaces, histograms, enhancement, filters, from-scratch code
 ├── classical_detection.py    # Part 2A - HSV detection, morphology, contours, shapes, tracking
 ├── yolo_detection.py         # Part 2B - YOLOv8n + K-Means dominant colour + colour filter
-├── evaluation.py             # Part 3 - test scenes, conditions, metrics, FPS benchmark
-├── utils.py                  # shared helpers (I/O, timing, colour naming, test image/video)
+├── tracking.py               # Kalman-filter multi-object tracker (Hungarian assignment)
+├── evaluation.py             # Part 3 - test scenes, conditions, metrics, tracking, ablation, FPS
+├── utils.py                  # shared helpers (I/O, threaded camera, HSV/LAB colour naming, test data)
+├── train_custom_yolo.py      # fine-tunes YOLOv8n on synthetic shape scenes -> models/
+├── annotate.py               # draw boxes on your own photos -> sample_images/labels/*.json
 ├── run_part1_demo.py         # generates outputs/part1 figures
 ├── run_part2_demo.py         # generates outputs/part2 figures + tracking video
 ├── run_part3_demo.py         # runs the evaluation -> outputs/part3 (CSV, tables, charts)
 ├── requirements.txt
+├── packages.txt              # system packages for Streamlit Community Cloud
+├── setup.cfg                 # flake8 and pytest settings
 ├── .streamlit/config.toml    # GUI theme / settings
-├── sample_images/            # fruits.jpg, baboon.jpg (see CREDITS.md)
+├── .github/workflows/ci.yml  # GitHub Actions: lint + unit tests on every push
+├── tests/                    # pytest unit tests
+├── models/yolov8n_shapes.pt  # our fine-tuned YOLOv8n (6.5 MB)
+├── sample_images/            # fruits.jpg, baboon.jpg (see CREDITS.md); labels/ = hand-made boxes
 ├── outputs/                  # all generated figures and results (part1, part2, part3)
 └── docs/
     ├── dip_concepts.md         # every DIP concept in simple words (start here for the viva)
@@ -133,12 +151,12 @@ The app uses a dark theme. The **sidebar** has the page navigation and the setti
 | Home | Project overview, summary figures (colour spaces, algorithms, average FPS, objects detected) and the processing pipeline. |
 | Colour Spaces | RGB, HSV, LAB, YCrCb and Gray channels with one-line explanations, interactive histograms, and RGB vs V-channel equalization with the hue-shift metric. Compare our from-scratch code with OpenCV. |
 | Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian, median and bilateral filters (with PSNR), pseudo-colouring. A before/after slider (or side-by-side view), brightness histogram and download button. |
-| Colour Detection | Preset colours or a custom HSV range, morphology and area settings, a results panel (counts, time, FPS, detection table), masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
-| YOLO Detection | YOLOv8n with colour labels; confidence, input size and k settings; colour filter (for example only red objects); class filter; video and live webcam. |
-| Comparison | Classical DIP and YOLOv8 side by side on the current image, a lighting test, and the Part 3 evaluation charts and tables. |
+| Colour Detection | Preset colours or a custom HSV range, **click on the image to pick a colour**, adaptive S/V thresholds, clutter filter, morphology and area settings, Kalman or centroid tracker, **save/load settings as JSON**, a results panel with **CSV download**, masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
+| YOLO Detection | COCO or our fine-tuned model; HSV or CIELAB colour naming; optional ONNX Runtime; confidence, input size and k settings; colour and class filters; video and live webcam with ByteTrack or Kalman tracking and "run YOLO every N frames". |
+| Comparison | Classical DIP and YOLOv8 side by side on the current image, a lighting test, and the Part 3 evaluation: F1 with error bars, confusion matrices, ablation, colour naming, tracking (MOTA), speed and the labelled-photo results. |
 | About | Team, course details, library versions and the list of implemented algorithms. |
 
-Charts are interactive (Plotly): hover to see values. The before/after slider loads a small script from `cdn.knightlab.com`, so it needs an internet connection in the browser; without one, choose "Side by side" under Display in the sidebar.
+Charts are interactive (Plotly): hover to see values. The before/after slider is plain HTML and JavaScript inside the app, so it works offline.
 
 The **live webcam** option reads the camera of the computer that runs Streamlit, so run the app on your own laptop to use it.
 
@@ -151,7 +169,7 @@ Generate the Part 2 figures (detection and tracking) and the tracking video in `
 ```bash
 python run_part2_demo.py
 ```
-Run the Part 3 evaluation (about 1–3 min) to write the CSVs, tables and charts in `outputs/part3`:
+Run the Part 3 evaluation (about 10–15 min on a laptop CPU; `--quick` takes about 2 min) to write the CSVs, tables and charts in `outputs/part3`:
 ```bash
 python run_part3_demo.py
 ```
@@ -184,6 +202,47 @@ Run YOLO with colour labels on the webcam:
 ```bash
 python yolo_detection.py --video 0
 ```
+Run our fine-tuned model with ByteTrack, CIELAB colour names, and YOLO on every 2nd frame:
+```bash
+python yolo_detection.py --video 0 --model models/yolov8n_shapes.pt --bytetrack --naming lab --every 2
+```
+Use ONNX Runtime instead of PyTorch (the model is exported once to `models/`):
+```bash
+python yolo_detection.py --video 0 --onnx
+```
+Live tracking with the original centroid tracker instead of the Kalman filter:
+```bash
+python classical_detection.py --track --tracker centroid
+```
+
+### Fine-tuning YOLO and labelling photos
+Re-train the fine-tuned model (generates 480 synthetic images in `datasets/`, about 30–60 min on a CPU):
+```bash
+python train_custom_yolo.py
+```
+Label your own photos so they are included in the evaluation (draw boxes with the mouse, then type each object's colour in the terminal):
+```bash
+python annotate.py sample_images/my_photo.jpg
+```
+
+### Tests
+```bash
+pip install pytest flake8
+```
+```bash
+pytest
+```
+```bash
+flake8
+```
+The same checks run on GitHub Actions on every push (`.github/workflows/ci.yml`). The YOLO tests are skipped when `ultralytics` is not installed.
+
+### Deploying to Streamlit Community Cloud
+1. Sign in at <https://share.streamlit.io> with the GitHub account that owns the repository.
+2. Click **Create app**, choose this repository, branch `main` and main file `app.py`.
+3. Under **Advanced settings**, choose Python 3.12, then click **Deploy**.
+
+`packages.txt` installs the system libraries OpenCV needs. The first build takes several minutes because PyTorch is large. On the cloud, the live webcam does not work (the server has no camera); use uploaded images, the webcam snapshot or videos instead.
 
 ---
 
@@ -201,10 +260,13 @@ python yolo_detection.py --video 0
 | Segmentation by colour thresholding | `threshold_hsv`, `colour_mask` |
 | Morphological image processing | `morph`, `clean_mask` |
 | Contours, moments, shape description | `find_objects`, `classify_shape` |
-| Object tracking | `CentroidTracker` |
+| Adaptive thresholding (Otsu, percentiles) | `adaptive_sv` |
+| Region features (solidity, texture, noise estimate) | `filter_clutter`, `noise_sigma` |
+| Perceptual colour space (CIELAB, Delta E) | `lab_colour_name` |
+| Object tracking (centroid, Kalman filter, Hungarian, ByteTrack) | `CentroidTracker`, `KalmanTracker`, `YOLODetector.track` |
 | Clustering (K-Means) | `kmeans_numpy`, `dominant_colour` |
-| CNN object detection (YOLO) | `YOLODetector` |
-| Evaluation (IoU, precision, recall, F1, PSNR, FPS) | `evaluation.py` |
+| CNN object detection and transfer learning (YOLO) | `YOLODetector`, `train_custom_yolo.py` |
+| Evaluation (IoU, P/R/F1, confusion matrix, ablation, MOTA, PSNR, FPS) | `evaluation.py` |
 
 **Written from scratch with NumPy only:** RGB→HSV, RGB→Gray, histogram equalization, K-Means and a heat-map colour map. All are checked against OpenCV, and the from-scratch HSV and equalization outputs agree with OpenCV's on 100 % of pixels (within ±1).
 
@@ -213,14 +275,14 @@ For the viva, start with [`docs/dip_concepts.md`](docs/dip_concepts.md) and [`do
 ---
 
 ## Limitations (short)
-- The HSV ranges are fixed and tuned by hand.
-- Same-coloured background clutter causes false positives.
+- Most accuracy numbers come from synthetic scenes; only one real photo is hand-labelled.
+- The fine-tuned YOLO model knows only four synthetic shapes and was tested on the same kind of images.
+- Colour boundaries (HSV ranges, CIELAB prototypes) are chosen by hand.
+- No single combination of enhancement, adaptive thresholds and clutter filter is best in every condition.
 - Shape labels only make sense for flat shapes.
-- The simple tracker can swap IDs when objects cross.
-- YOLO is limited to the COCO classes and runs at about 25 FPS on a CPU.
-- Accuracy was measured on synthetic scenes.
+- ONNX Runtime did not speed up YOLO on our CPU.
 
 See [`docs/part3_evaluation.md`](docs/part3_evaluation.md) for the full discussion and future work.
 
 ## Acknowledgements
-Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io), [Plotly](https://plotly.com/python/) and [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).
+Built with [OpenCV](https://opencv.org), [NumPy](https://numpy.org), [Matplotlib](https://matplotlib.org), [Streamlit](https://streamlit.io), [Plotly](https://plotly.com/python/), [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), [ONNX Runtime](https://onnxruntime.ai) and [lap](https://github.com/gatagat/lap). Sample image credits are in [`sample_images/CREDITS.md`](sample_images/CREDITS.md).

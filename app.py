@@ -11,6 +11,7 @@ expandable sections; the main area shows results only. Styling lives in
 styles.py and reusable pieces in ui_components.py.
 """
 
+import json
 import tempfile
 import time
 from pathlib import Path
@@ -25,9 +26,10 @@ import classical_detection as cd
 import colour_processing as cp
 import evaluation as ev
 import ui_components as ui
-from utils import (DRAW_COLOURS, OUTPUT_DIR, SAMPLE_DIR, FPSCounter, bgr_to_rgb, image_to_png_bytes,
-                   load_image, load_image_from_bytes, make_test_image, make_test_video, resize_keep_aspect,
-                   time_function)
+from tracking import make_tracker
+from utils import (DRAW_COLOURS, OUTPUT_DIR, SAMPLE_DIR, FPSCounter, ThreadedCapture, bgr_to_rgb,
+                   image_to_png_bytes, load_image, load_image_from_bytes, make_test_image, make_test_video,
+                   resize_keep_aspect, time_function)
 
 # ---------------------------------------------------------------------------
 # Project details (edit here)
@@ -41,7 +43,8 @@ INSTRUCTOR = "Sir Sehryar Ahmad Khan"
 
 PAGES = ["Home", "Colour Spaces", "Enhancement", "Colour Detection", "YOLO Detection", "Comparison", "About"]
 METHOD_COLOURS = {"RGB threshold": ui.SERIES[0], "HSV threshold": ui.SERIES[1],
-                  "HSV + enhancement": ui.SERIES[2], "YOLOv8n + K-Means": ui.SERIES[3]}
+                  "HSV + enhancement": ui.SERIES[2], "HSV improved": ui.SERIES[3],
+                  "YOLOv8n + K-Means": ui.SERIES[4], "YOLOv8n fine-tuned": ui.SERIES[5]}
 ALGORITHMS = [
     ("Colour space conversion (RGB, HSV, LAB, YCrCb, Gray)", "Colour Spaces", "OpenCV; HSV and Gray also in NumPy"),
     ("Histogram equalization", "Colour Spaces", "NumPy (from scratch) and OpenCV"),
@@ -58,8 +61,15 @@ ALGORITHMS = [
     ("Contour analysis and image moments", "Colour Detection", "OpenCV"),
     ("Shape classification (Douglas-Peucker)", "Colour Detection", "OpenCV"),
     ("Centroid tracking", "Colour Detection", "Python / NumPy"),
+    ("Adaptive S and V thresholds (Otsu, percentiles)", "Colour Detection", "OpenCV and NumPy"),
+    ("Clutter filter (solidity, Laplacian texture, noise estimate)", "Colour Detection", "OpenCV and NumPy"),
+    ("Kalman filter tracking with Hungarian assignment", "Colour Detection", "OpenCV and lap"),
     ("K-Means clustering", "YOLO Detection", "NumPy (from scratch)"),
+    ("Colour naming in CIELAB", "YOLO Detection", "OpenCV and NumPy"),
     ("YOLOv8n object detection", "YOLO Detection", "Ultralytics"),
+    ("YOLOv8n fine-tuning (transfer learning)", "YOLO Detection", "Ultralytics"),
+    ("ByteTrack multi-object tracking", "YOLO Detection", "Ultralytics"),
+    ("ONNX Runtime inference", "YOLO Detection", "ONNX Runtime"),
 ]
 
 st.set_page_config(page_title="Colour Detection and Tracking", page_icon=None, layout="wide",
@@ -70,19 +80,31 @@ ui.inject_css()
 # ===========================================================================
 # Helpers
 # ===========================================================================
+@st.cache_resource(show_spinner="Exporting the model to ONNX (once)")
+def _onnx_file(model_path, imgsz):
+    from yolo_detection import export_onnx
+    return str(export_onnx(model_path, imgsz))
+
+
 @st.cache_resource(show_spinner="Loading the YOLOv8n model")
-def _load_yolo(imgsz):
+def _load_yolo(model_path, imgsz):
     from yolo_detection import YOLODetector
-    return YOLODetector(imgsz=imgsz)
+    return YOLODetector(model_path, imgsz=imgsz)
 
 
-def get_yolo(imgsz, conf):
-    det = _load_yolo(imgsz)
-    det.conf = conf
+def get_yolo(imgsz, conf, model_path=None, naming="hsv", use_onnx=False):
+    """Cached detector; ONNX models are exported once per model and size (improvement 9)."""
+    from yolo_detection import DEFAULT_MODEL
+    model_path = model_path or DEFAULT_MODEL
+    if use_onnx:
+        model_path = _onnx_file(model_path, imgsz)
+    det = _load_yolo(model_path, imgsz)
+    det.conf, det.naming = conf, naming
     return det
 
 
 def yolo_available():
+    """Return True if the ultralytics package can be imported."""
     try:
         import ultralytics  # noqa: F401
         return True
@@ -91,6 +113,7 @@ def yolo_available():
 
 
 def download_png(img, filename, key):
+    """Show a download button for an image as PNG."""
     st.download_button("Download result (PNG)", image_to_png_bytes(img), file_name=filename,
                        mime="image/png", key=key)
 
@@ -139,6 +162,7 @@ def v_histogram_fig(before, after, title):
 
 
 def brightness_stats(img):
+    """Mean and standard deviation of brightness (the V channel for colour images)."""
     v = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2]
     return float(v.mean()), float(v.std())
 
@@ -181,6 +205,27 @@ def results_panel(dets, ms, kind):
     ui.html_table(detection_rows(dets, kind), cols, numeric=("#",), scroll=True,
                   html_cols=("Colour", BOX_COL, "Palette"),
                   title="Detections")
+    if dets:  # improvement 19: export the table
+        st.download_button("Download detections (CSV)", detections_csv(dets, kind), f"{kind}_detections.csv",
+                           "text/csv", key=f"csv_{kind}")
+
+
+def detections_csv(dets, kind):
+    """Plain table of detections for spreadsheets: label, colour, confidence, box, centroid, area."""
+    rows = []
+    for i, d in enumerate(dets, start=1):
+        if kind == "classical":
+            x, y, w, h = d["bbox"]
+            x1, y1, x2, y2 = x, y, x + w, y + h
+        else:
+            x1, y1, x2, y2 = d["bbox"]
+        rows.append({"id": i, "label": d["label"], "colour": d.get("colour", ""),
+                     "class": d.get("class_name", d.get("shape", "")),
+                     "confidence": round(d["conf"], 4) if "conf" in d else "",
+                     "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2),
+                     "centroid_x": int(d["centroid"][0]), "centroid_y": int(d["centroid"][1]),
+                     "area_px": int(d.get("area", (x2 - x1) * (y2 - y1)))})
+    return pd.DataFrame(rows).to_csv(index=False).encode()
 
 
 def run_video_loop(process, path, prefix, max_frames, max_side):
@@ -221,8 +266,9 @@ def run_live_webcam(process, prefix, max_side):
     if not run:
         st.caption("Reads camera 0 on the computer running this app. Switch off to stop.")
         return
-    cap = cv2.VideoCapture(0)
+    cap = ThreadedCapture(0)  # improvement 11: frames are read in a background thread
     if not cap.isOpened():
+        cap.release()
         st.error("No camera was found on the computer running this app.")
         return
     ui.live_indicator()
@@ -231,6 +277,9 @@ def run_live_webcam(process, prefix, max_side):
         while True:
             ok, frame = cap.read()
             if not ok:
+                if cap.running:  # no new frame yet
+                    time.sleep(0.003)
+                    continue
                 st.warning("The camera stopped sending frames.")
                 break
             frame = resize_keep_aspect(frame, max_side)
@@ -322,6 +371,7 @@ input_title = "Input image" + (f" ({condition})" if condition != "normal" else "
 # Page: Home
 # ===========================================================================
 def page_home():
+    """Home page: project overview and the current input image."""
     ui.page_header("Overview", "A system that detects, labels, counts and tracks objects by colour using two "
                                "approaches, and compares them under different conditions.")
     dets, ms = time_function(lambda: cd.detect_colours(img, min_area=800)[0], repeats=5)
@@ -360,6 +410,7 @@ def page_home():
 # Page: Colour spaces
 # ===========================================================================
 def page_colour_spaces():
+    """Colour Spaces page: channels, histograms and from-scratch vs OpenCV."""
     with st.sidebar.expander("Colour space", expanded=True):
         space = st.radio("Colour space", list(cp.CHANNEL_INFO), label_visibility="collapsed")
     ui.page_header("Colour Space Conversion", "The input image in five colour spaces, with each channel shown "
@@ -434,6 +485,7 @@ METHOD_NOTES = {
 
 
 def page_enhancement():
+    """Enhancement page: gamma, stretching, CLAHE, white balance, filters, pseudo-colour."""
     psnr_vals = None
     with st.sidebar.expander("Operation", expanded=True):
         op = st.selectbox("Operation", list(METHOD_NOTES))
@@ -470,8 +522,7 @@ def page_enhancement():
             before = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
             out = cp.pseudo_colour_scratch(before) if cmap.startswith("Hand") else cp.pseudo_colour(before, cmap)
     with st.sidebar.expander("Display"):
-        view = st.radio("Before and after view", ["Slider", "Side by side"], horizontal=True,
-                        help="The slider loads a small script from cdn.knightlab.com; use side by side offline.")
+        view = st.radio("Before and after view", ["Slider", "Side by side"], horizontal=True)
         width = st.slider("Slider width (px)", 500, 1300, 860, 20)
 
     ui.page_header("Image Enhancement and Filtering", "Point operations, adaptive equalization, white balance, "
@@ -479,12 +530,10 @@ def page_enhancement():
     c1, c2 = st.columns([3, 1], gap="large")
     with c1:
         if view == "Slider":
-            from streamlit_image_comparison import image_comparison
-            b_rgb = cv2.cvtColor(before, cv2.COLOR_GRAY2RGB) if before.ndim == 2 else bgr_to_rgb(before)
+            b_img = cv2.cvtColor(before, cv2.COLOR_GRAY2BGR) if before.ndim == 2 else before
             with ui.card_container():
-                image_comparison(img1=b_rgb, img2=bgr_to_rgb(out), label1="Before", label2="After",
-                                 width=width, in_memory=True, make_responsive=True)
-                st.caption(f"{op}. Drag the divider to compare.")
+                ui.before_after_slider(b_img, out, width)
+                st.caption(f"{op}. Drag the divider (or use the arrow keys) to compare.")
         else:
             s1, s2 = st.columns(2)
             ui.image_card(before, "Before", target=s1)
@@ -508,30 +557,90 @@ def page_enhancement():
 # ===========================================================================
 # Page: Colour detection
 # ===========================================================================
+# Session-state keys of the classical settings (used by presets and click-to-pick)
+CL_DEFAULTS = {
+    "cl_mode": "Preset colours", "cl_colours": list(cd.COLOUR_RANGES), "cl_smin": 90, "cl_vmin": 60,
+    "cl_hmin": 100, "cl_hmax": 130, "cl_s": (90, 255), "cl_v": (60, 255), "cl_blur": 5, "cl_kernel": 5,
+    "cl_area": 800, "cl_enhance": False, "cl_adaptive": False, "cl_clutter": False, "cl_shapes": True,
+    "cl_tracker": "Kalman filter",
+}
+for _k, _v in CL_DEFAULTS.items():
+    st.session_state.setdefault(_k, _v)
+
+
+def apply_settings(values):
+    """Callback: copy saved values into the widgets' session state (runs before the widgets are drawn)."""
+    for k, v in values.items():
+        if k in CL_DEFAULTS:
+            st.session_state[k] = tuple(v) if isinstance(CL_DEFAULTS[k], tuple) else v
+
+
+def pick_colour(bgr_patch_median, tolerance):
+    """Improvement 17: turn a clicked colour into a custom HSV range (hue +- tolerance, wraps around).
+
+    The widgets already exist in this run, so the values are stored as 'pending' and
+    applied at the start of the next run (before the widgets are drawn)."""
+    h, s_, v = cv2.cvtColor(np.uint8([[bgr_patch_median]]), cv2.COLOR_BGR2HSV)[0, 0].astype(int)
+    st.session_state["pending_settings"] = {
+        "cl_mode": "Custom HSV range",
+        "cl_hmin": int((h - tolerance) % 180),
+        "cl_hmax": int((h + tolerance) % 180),
+        "cl_s": (int(max(s_ - 70, 30)), 255),
+        "cl_v": (int(max(v - 90, 25)), 255),
+    }
+    return int(h), int(s_), int(v)
+
+
 def classical_settings():
     """Sidebar parameters for classical detection. Returns a config dict."""
+    if "pending_settings" in st.session_state:
+        apply_settings(st.session_state.pop("pending_settings"))
     cfg = {}
     with st.sidebar.expander("Detection mode", expanded=True):
-        cfg["mode"] = st.radio("Mode", ["Preset colours", "Custom HSV range"], label_visibility="collapsed")
+        cfg["mode"] = st.radio("Mode", ["Preset colours", "Custom HSV range"], label_visibility="collapsed",
+                               key="cl_mode")
         if cfg["mode"] == "Preset colours":
-            cfg["colours"] = st.multiselect("Colours to detect", list(cd.COLOUR_RANGES), list(cd.COLOUR_RANGES))
-            cfg["s_min"] = st.slider("Minimum saturation (S)", 0, 255, 90, help="Rejects grayish pixels.")
-            cfg["v_min"] = st.slider("Minimum value (V)", 0, 255, 60, help="Rejects dark pixels.")
+            cfg["colours"] = st.multiselect("Colours to detect", list(cd.COLOUR_RANGES), key="cl_colours")
+            cfg["s_min"] = st.slider("Minimum saturation (S)", 0, 255, help="Rejects grayish pixels.", key="cl_smin")
+            cfg["v_min"] = st.slider("Minimum value (V)", 0, 255, help="Rejects dark pixels.", key="cl_vmin")
         else:
-            h_min = st.slider("Hue minimum", 0, 179, 100)
-            h_max = st.slider("Hue maximum", 0, 179, 130)
+            h_min = st.slider("Hue minimum", 0, 179, key="cl_hmin")
+            h_max = st.slider("Hue maximum", 0, 179, key="cl_hmax")
             st.image(bgr_to_rgb(hue_strip(h_min, h_max)), width="stretch",
                      caption="Selected hue range. Minimum above maximum wraps around (for red, use 170 to 10).")
-            s = st.slider("Saturation range", 0, 255, (90, 255))
-            v = st.slider("Value range", 0, 255, (60, 255))
+            s = st.slider("Saturation range", 0, 255, key="cl_s")
+            v = st.slider("Value range", 0, 255, key="cl_v")
             cfg["lower"], cfg["upper"] = (h_min, s[0], v[0]), (h_max, s[1], v[1])
+        cfg["adaptive"] = st.checkbox("Adaptive S and V thresholds", key="cl_adaptive",
+                                      help="Derives the minimum S (Otsu) and V (0.25 x 90th percentile) from the "
+                                           "image itself. Helps in low light. Overrides the S and V minimums.")
     with st.sidebar.expander("Preprocessing and morphology"):
-        cfg["blur"] = st.slider("Gaussian blur kernel", 1, 15, 5, 2)
-        cfg["kernel"] = st.slider("Morphology kernel", 1, 21, 5, 2, help="Opening then closing. 1 disables it.")
-        cfg["min_area"] = st.slider("Minimum object area (px)", 50, 10000, 800, 50)
-        cfg["enhance"] = st.checkbox("Enhance first (Gray-World and CLAHE)",
+        cfg["blur"] = st.slider("Gaussian blur kernel", 1, 15, step=2, key="cl_blur")
+        cfg["kernel"] = st.slider("Morphology kernel", 1, 21, step=2, help="Opening then closing. 1 disables it.",
+                                  key="cl_kernel")
+        cfg["min_area"] = st.slider("Minimum object area (px)", 50, 10000, step=50, key="cl_area")
+        cfg["enhance"] = st.checkbox("Enhance first (Gray-World and CLAHE)", key="cl_enhance",
                                      help="Helps in low light and under colour casts.")
-        cfg["shapes"] = st.checkbox("Show shape names", True)
+        cfg["clutter"] = st.checkbox("Clutter filter", key="cl_clutter",
+                                     help="Keeps only solid, smooth regions (solidity and texture tests). Removes "
+                                          "false detections on busy backgrounds; can also remove textured natural "
+                                          "objects such as fruit.")
+        cfg["shapes"] = st.checkbox("Show shape names", key="cl_shapes")
+    with st.sidebar.expander("Tracking"):
+        cfg["tracker"] = st.radio("Tracker", ["Kalman filter", "Centroid (original)"], key="cl_tracker",
+                                  help="The Kalman filter predicts each object's motion, so identities survive "
+                                       "short occlusions.")
+    with st.sidebar.expander("Presets"):  # improvement 18
+        saved = {k: st.session_state[k] for k in CL_DEFAULTS}
+        st.download_button("Save settings (JSON)", json.dumps(saved, indent=2), "detection_settings.json",
+                           "application/json", key="preset_dl")
+        up = st.file_uploader("Load settings", type=["json"], key="preset_up")
+        if up is not None:
+            try:
+                values = json.loads(up.getvalue())
+                st.button("Apply loaded settings", on_click=apply_settings, args=(values,), key="preset_apply")
+            except ValueError:
+                st.error("This file is not valid JSON.")
     return cfg
 
 
@@ -539,27 +648,38 @@ def run_classical(frame, cfg, tracker=None):
     """Detect objects with the classical pipeline. Returns (detections, masks)."""
     src = ev.enhance_for_detection(frame) if cfg["enhance"] else frame
     if cfg["mode"] == "Custom HSV range":
-        dets, raw, cleaned = cd.detect_custom_range(src, cfg["lower"], cfg["upper"], cfg["blur"], cfg["kernel"],
-                                                    cfg["min_area"])
+        lower, upper = list(cfg["lower"]), list(cfg["upper"])
+        if cfg["adaptive"]:
+            lower[1], lower[2] = cd.adaptive_sv(cd.preprocess(src, cfg["blur"]))
+        dets, raw, cleaned = cd.detect_custom_range(src, lower, upper, cfg["blur"], cfg["kernel"], cfg["min_area"])
         for d in dets:
             d["label"] = d["shape"].capitalize() if cfg["shapes"] else "Object"
         masks = {"raw": raw, "cleaned": cleaned}
     else:
         hsv = cd.preprocess(src, cfg["blur"])
+        s_min, v_min = cd.adaptive_sv(hsv) if cfg["adaptive"] else (cfg["s_min"], cfg["v_min"])
         dets, masks = [], {}
         for c in cfg["colours"]:
-            m = cd.clean_mask(cd.colour_mask(hsv, c, cfg["s_min"], cfg["v_min"]), cfg["kernel"])
+            m = cd.clean_mask(cd.colour_mask(hsv, c, s_min, v_min), cfg["kernel"])
             masks[c] = m
             for o in cd.find_objects(m, cfg["min_area"]):
                 o["colour"] = c
                 o["label"] = f"{c.capitalize()} {o['shape']}" if cfg["shapes"] else c.capitalize()
                 dets.append(o)
+    if cfg["clutter"]:
+        dets = cd.filter_clutter(dets, src)
     if tracker is not None:
         tracker.update(dets)
     return dets, masks
 
 
+def new_tracker(cfg):
+    """Create the tracker chosen in the sidebar (Kalman or the original centroid tracker)."""
+    return make_tracker("centroid" if cfg["tracker"].startswith("Centroid") else "kalman")
+
+
 def page_colour_detection():
+    """Colour Detection page: classical HSV pipeline, click-to-pick, video and webcam."""
     cfg = classical_settings()
     mask_names = cfg.get("colours", []) if cfg["mode"] == "Preset colours" else ["raw", "cleaned"]
     with st.sidebar.expander("Morphology explorer"):
@@ -571,7 +691,7 @@ def page_colour_detection():
             max_frames = st.slider("Frames to process", 20, 600, 150, 10, key="cl_frames")
 
     ui.page_header("Colour Detection", "Classical pipeline: HSV thresholding, morphological cleaning, contour "
-                                       "analysis and centroid tracking.")
+                                       "analysis and tracking.")
     t0 = time.perf_counter()
     dets, masks = run_classical(img, cfg)
     ms = (time.perf_counter() - t0) * 1000
@@ -583,6 +703,33 @@ def page_colour_detection():
         download_png(annotated, "colour_detection.png", "dl_cl")
     with right:
         results_panel(dets, ms, "classical")
+
+    ui.section_header("Pick a colour", "Click an object in the image to set a custom HSV range around its "
+                                       "colour. The detection mode switches to Custom HSV range.")
+    p1, p2 = st.columns([3, 2], gap="large")
+    with p1, ui.card_container():
+        try:
+            from streamlit_image_coordinates import streamlit_image_coordinates
+        except ImportError:
+            streamlit_image_coordinates = None
+            st.caption("Install streamlit-image-coordinates to enable clicking on the image.")
+        click = (streamlit_image_coordinates(bgr_to_rgb(img), width="stretch", key="pick_click", cursor="crosshair")
+                 if streamlit_image_coordinates else None)
+    with p2:
+        tol = st.slider("Hue tolerance (+- levels)", 3, 30, 10, key="pick_tol")
+        if click and click.get("unix_time") != st.session_state.get("pick_done"):
+            st.session_state["pick_done"] = click.get("unix_time")
+            sx, sy = img.shape[1] / click["width"], img.shape[0] / click["height"]
+            x, y = int(click["x"] * sx), int(click["y"] * sy)
+            patch = img[max(y - 4, 0):y + 5, max(x - 4, 0):x + 5].reshape(-1, 3)
+            st.session_state["pick_result"] = (x, y, pick_colour(np.median(patch, axis=0), tol))
+            st.rerun()
+        if "pick_result" in st.session_state:
+            x, y, (h, s_, v) = st.session_state["pick_result"]
+            ui.kv_card("Picked colour", [("Pixel", f"({x}, {y})"), ("Hue", h), ("Saturation", s_), ("Value", v),
+                                         ("Range set", f"H {st.session_state.cl_hmin} to {st.session_state.cl_hmax}")])
+        else:
+            ui.note("No colour picked yet. The median of a 9 x 9 patch around the click is used.")
 
     ui.section_header("Segmentation masks", "Binary masks after thresholding and morphology. White pixels belong "
                                             "to the selected colour.")
@@ -605,8 +752,8 @@ def page_colour_detection():
     else:
         ui.note("Select at least one colour to use the morphology explorer.")
 
-    ui.section_header("Real-time tracking", "Detection and centroid tracking with motion trails on a video or the "
-                                            "live webcam.")
+    ui.section_header("Real-time tracking", "Detection and tracking (Kalman filter or centroid, chosen in the "
+                                            "sidebar) with motion trails on a video or the live webcam.")
     with ui.card_container():
         def process(frame, tracker):
             d, _ = run_classical(frame, cfg, tracker)
@@ -615,12 +762,12 @@ def page_colour_detection():
             return out
         if source == "Video":
             if st.button("Process video with tracking", key="cl_video"):
-                tracker = cd.CentroidTracker()
+                tracker = new_tracker(cfg)
                 with st.spinner("Processing video"):
                     run_video_loop(lambda f: process(f, tracker), video_path, "classical", max_frames, max_side)
         else:
             st.caption("Select Video as the input source to process a video file.")
-        live_tracker = cd.CentroidTracker()
+        live_tracker = new_tracker(cfg)
         run_live_webcam(lambda f: process(f, live_tracker), "cl", max_side)
 
 
@@ -628,26 +775,42 @@ def page_colour_detection():
 # Page: YOLO detection
 # ===========================================================================
 def page_yolo():
+    """YOLO Detection page: YOLOv8 + K-Means colour, ONNX, ByteTrack / Kalman, frame skipping."""
     ui.page_header("YOLO Detection", "YOLOv8n object detection with the dominant colour of each object found by "
                                      "K-Means clustering.")
     if not yolo_available():
         ui.info_card("Ultralytics is not installed", "Install it with <code>pip install ultralytics</code> and "
                      "restart the app.")
         return
+    from yolo_detection import FrameSkipper, available_models, filter_detections
+    models = available_models()
     with st.sidebar.expander("Model settings", expanded=True):
+        model_name = st.selectbox("Model", list(models), help="The fine-tuned model detects the four shapes "
+                                  "(circle, square, rectangle, triangle); train it with train_custom_yolo.py.")
         conf = st.slider("Confidence threshold", 0.05, 0.95, 0.35, 0.05)
         imgsz = st.select_slider("Input size (px)", [320, 416, 512, 640], 640, help="Smaller is faster.")
         k = st.slider("K-Means clusters (k)", 2, 6, 3)
-    det = get_yolo(imgsz, conf)
+        naming = st.radio("Colour naming", ["HSV rules", "CIELAB distance"], horizontal=True,
+                          help="CIELAB names stay correct under shadow and low light more often.")
+        use_onnx = st.checkbox("Use ONNX Runtime", help="Exports the model to ONNX once and runs it with ONNX "
+                               "Runtime. Often faster on a CPU; needs the onnx and onnxruntime packages.")
+    try:
+        det = get_yolo(imgsz, conf, models[model_name], "lab" if naming.startswith("CIELAB") else "hsv", use_onnx)
+    except Exception as e:  # e.g. onnx not installed
+        st.error(f"The model could not be loaded: {e}")
+        return
     with st.sidebar.expander("Filters"):
         only_colours = st.multiselect("Show only these colours", list(DRAW_COLOURS),
                                       help="For example, select red to show only red objects.")
         only_classes = st.multiselect("Show only these classes", sorted(det.class_names.values()))
-    if source == "Video":
-        with st.sidebar.expander("Video"):
+    with st.sidebar.expander("Video and webcam"):
+        if source == "Video":
             max_frames = st.slider("Frames to process", 10, 300, 60, 10, key="y_frames")
+        track_mode = st.radio("Tracking", ["None", "ByteTrack", "Kalman filter"], horizontal=True,
+                              help="ByteTrack is built into Ultralytics; the Kalman tracker is ours.")
+        every = st.slider("Run YOLO every N frames", 1, 4, 1, help="Between detections, the Kalman tracker "
+                          "predicts the boxes. N = 2 almost doubles the frame rate.")
 
-    from yolo_detection import filter_detections
     with st.spinner("Running YOLOv8 detection"):
         t0 = time.perf_counter()
         all_dets = det.detect(img, k=k)
@@ -662,43 +825,67 @@ def page_yolo():
     with right:
         results_panel(dets, ms, "yolo")
         if not dets:
-            ui.note("No objects match. YOLOv8n recognises the 80 COCO classes (person, car, bottle and others).")
+            ui.note("No objects match. The COCO model recognises 80 everyday classes (person, car, bottle and "
+                    "others); the fine-tuned model recognises the four shapes.")
 
-    ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels on a video or the live webcam.")
+    ui.section_header("Video and live webcam", "YOLOv8 detection with colour labels and optional tracking on a "
+                                               "video or the live webcam.")
     with ui.card_container():
-        def process(frame):
-            d = filter_detections(det.detect(frame, k=k), colours=only_colours or None,
-                                  classes=only_classes or None)
-            return ui.draw_boxes(frame, ui.yolo_items(d))
+        def make_step():
+            """A fresh per-video detection step with the chosen tracking and frame skipping."""
+            if track_mode == "ByteTrack":
+                det.reset_tracker()
+                base = lambda f: det.track(f, k=k)  # noqa: E731
+            else:
+                base = lambda f: det.detect(f, k=k)  # noqa: E731
+            if every > 1:
+                return FrameSkipper(base, every)
+            if track_mode == "Kalman filter":
+                tracker = make_tracker("kalman", box_format="xyxy")
+                return lambda f: tracker.update(base(f))
+            return base
+
+        def make_process():
+            step = make_step()
+
+            def process(frame):
+                d = filter_detections(step(frame), colours=only_colours or None, classes=only_classes or None)
+                return ui.draw_boxes(frame, ui.yolo_items(d))
+            return process
         if source == "Video":
             if st.button("Process video with YOLO", key="y_video"):
                 with st.spinner("Processing video"):
-                    run_video_loop(process, video_path, "yolo", max_frames, max_side)
+                    run_video_loop(make_process(), video_path, "yolo", max_frames, max_side)
         else:
             st.caption("Select Video as the input source to process a video file.")
-        run_live_webcam(process, "y", max_side)
+        run_live_webcam(make_process(), "y", max_side)
 
 
 # ===========================================================================
 # Page: Comparison
 # ===========================================================================
 def f1_fig(acc):
+    """Grouped bar chart of F1 by condition with standard-deviation error bars."""
     methods = [m for m in METHOD_COLOURS if m in set(acc["method"])]
     conds = list(dict.fromkeys(acc["condition"]))
     fig = go.Figure()
     for m in methods:
         sub = acc[acc["method"] == m].set_index("condition").reindex(conds)
+        err = sub["f1_std"] if "f1_std" in sub else None
         fig.add_trace(go.Bar(x=conds, y=sub["f1"], name=m, marker_color=METHOD_COLOURS[m],
+                             error_y=dict(type="data", array=err, visible=err is not None, thickness=1,
+                                          width=2, color=ui.NEUTRAL),
                              customdata=np.stack([sub["precision"], sub["recall"]], axis=1),
                              hovertemplate=f"{m}<br>%{{x}}<br>F1 %{{y:.2f}}<br>precision %{{customdata[0]:.2f}}"
                                            "<br>recall %{customdata[1]:.2f}<extra></extra>"))
-    ui.style_fig(fig, 340, "F1 score by condition", None, "F1 score")
+    ui.style_fig(fig, 340, "F1 score by condition (mean and std over repeated runs)", None, "F1 score")
     fig.update_layout(barmode="group")
     fig.update_yaxes(range=[0, 1.05])
     return fig
 
 
 def counts_fig(acc):
+    """Detections per image for each method, with the ground-truth count as a marker."""
     methods = [m for m in METHOD_COLOURS if m in set(acc["method"])]
     conds = list(dict.fromkeys(acc["condition"]))
     fig = go.Figure()
@@ -716,10 +903,14 @@ def counts_fig(acc):
 
 
 def fps_fig(fps):
+    """Horizontal bar chart of frames per second on the CPU."""
     fps = fps.sort_values("fps")
     colours = [METHOD_COLOURS["YOLOv8n + K-Means"] if m.startswith("YOLO") else METHOD_COLOURS["HSV threshold"]
                for m in fps["method"]]
+    err = fps["fps"] * fps["ms_std"] / fps["ms_per_frame"] if "ms_std" in fps else None
     fig = go.Figure(go.Bar(x=fps["fps"], y=fps["method"], orientation="h", marker_color=colours,
+                           error_x=dict(type="data", array=err, visible=err is not None, thickness=1, width=2,
+                                        color=ui.NEUTRAL),
                            text=[f"{v:.0f}" for v in fps["fps"]], textposition="outside",
                            textfont=dict(family="JetBrains Mono, monospace", color=ui.NEUTRAL),
                            customdata=fps["ms_per_frame"],
@@ -727,13 +918,15 @@ def fps_fig(fps):
     fig.add_vline(x=25, line=dict(color="rgba(255,255,255,0.35)", dash="dot", width=1))
     fig.add_annotation(x=25, y=1.0, yref="paper", yanchor="bottom", text="25 FPS", showarrow=False,
                        xanchor="left", font=dict(color=ui.NEUTRAL, size=11))
-    ui.style_fig(fig, 340, "Speed on CPU (640 x 480 frames)", "Frames per second", None, legend=False)
+    ui.style_fig(fig, 40 + 28 * len(fps), "Speed on CPU (640 x 480 frames)", "Frames per second", None,
+                 legend=False)
     fig.update_layout(margin=dict(t=30))
     fig.update_xaxes(range=[0, fps["fps"].max() * 1.18])
     return fig
 
 
 def robustness_fig(real):
+    """Percentage of objects still found in real photos under each simulated condition."""
     methods = [m for m in METHOD_COLOURS if m in set(real["method"])]
     conds = list(dict.fromkeys(real["condition"]))
     fig = go.Figure()
@@ -747,7 +940,26 @@ def robustness_fig(real):
     return fig
 
 
+def tracking_fig(trk):
+    """MOTA of each tracker, labelled with the number of identity switches."""
+    trk = trk.iloc[::-1]
+    colours = [METHOD_COLOURS["YOLOv8n fine-tuned"] if m.startswith("YOLO") else METHOD_COLOURS["HSV improved"]
+               for m in trk["method"]]
+    fig = go.Figure(go.Bar(x=trk["MOTA"], y=trk["method"], orientation="h", marker_color=colours,
+                           text=[f"{v:.2f} | {int(s)} ID switches" for v, s in zip(trk["MOTA"], trk["ID switches"])],
+                           textposition="inside", insidetextanchor="end",
+                           textfont=dict(family="JetBrains Mono, monospace", color="#0B0F19", size=11),
+                           customdata=np.stack([trk["ID switches"], trk["missed"], trk["fps"]], axis=1),
+                           hovertemplate="%{y}<br>MOTA %{x:.3f}<br>%{customdata[0]:.0f} ID switches<br>"
+                                         "%{customdata[1]:.0f} missed<br>%{customdata[2]:.0f} FPS<extra></extra>"))
+    ui.style_fig(fig, 60 + 34 * len(trk), "Tracking accuracy (CLEAR-MOT)", "MOTA (higher is better)", None,
+                 legend=False)
+    fig.update_xaxes(range=[0, 1.0])
+    return fig
+
+
 def page_comparison():
+    """Comparison page: current image, lighting test and the saved evaluation results."""
     ui.page_header("Comparison", "Classical DIP and YOLOv8 on the current image, under simulated lighting, and in "
                                  "the full evaluation.")
     ui.section_header("Current image")
@@ -781,7 +993,9 @@ def page_comparison():
             for cond, fn in ev.CONDITIONS.items():
                 im = fn(img, np.random.default_rng(0))
                 r = {"Condition": cond, "HSV threshold": len(cd.detect_colours(im, min_area=800)[0]),
-                     "HSV + enhancement": len(cd.detect_colours(ev.enhance_for_detection(im), min_area=800)[0])}
+                     "HSV + enhancement": len(cd.detect_colours(ev.enhance_for_detection(im), min_area=800)[0]),
+                     "HSV improved": len(cd.detect_colours(im, min_area=800, adaptive=True,
+                                                           clutter_filter=True)[0])}
                 if yolo_available():
                     r["YOLOv8n + K-Means"] = len(get_yolo(640, 0.35).detect(im))
                 rows.append(r)
@@ -798,50 +1012,100 @@ def page_comparison():
             ui.image_card(im, cond, target=col)
         st.toast("Lighting test complete.")
 
-    ui.section_header("Evaluation results", "Synthetic scenes with ground truth (40 per condition), real-photo "
-                                            "robustness and speed. Generated by run_part3_demo.py.")
+    ui.section_header("Evaluation results", "Synthetic scenes with ground truth (3 runs x 40 images per "
+                                            "condition, mean and standard deviation), a labelled photo, "
+                                            "real-photo robustness, tracking and speed. Generated by "
+                                            "run_part3_demo.py.")
     res = OUTPUT_DIR / "part3"
     if not (res / "accuracy.csv").exists():
-        ui.info_card("No saved evaluation", "Run <code>python run_part3_demo.py</code> once (about 1-3 minutes), "
-                     "then reload this page.")
+        ui.info_card("No saved evaluation", "Run <code>python run_part3_demo.py</code> once (about 10-15 minutes; "
+                     "<code>--quick</code> takes about 2), then reload this page.")
     else:
         acc = pd.read_csv(res / "accuracy.csv")
+        with ui.card_container():
+            ui.show_fig(f1_fig(acc))
         g1, g2 = st.columns(2, gap="large")
         with g1, ui.card_container():
-            ui.show_fig(f1_fig(acc))
-        with g2, ui.card_container():
             ui.show_fig(counts_fig(acc))
-        g3, g4 = st.columns(2, gap="large")
-        if (res / "fps.csv").exists():
-            with g3, ui.card_container():
-                ui.show_fig(fps_fig(pd.read_csv(res / "fps.csv")))
         if (res / "real_robustness.csv").exists():
-            with g4, ui.card_container():
+            with g2, ui.card_container():
                 ui.show_fig(robustness_fig(pd.read_csv(res / "real_robustness.csv")))
         f1 = acc.pivot(index="condition", columns="method", values="f1").reindex(acc["condition"].unique())
+        std = (acc.pivot(index="condition", columns="method", values="f1_std").reindex(f1.index)
+               if "f1_std" in acc else None)
         methods = [m for m in METHOD_COLOURS if m in f1.columns]
-        ui.html_table([{"Condition": c, **{m: f"{f1.loc[c, m]:.2f}" for m in methods}} for c in f1.index],
-                      ["Condition"] + methods, numeric=tuple(methods), title="F1 score by condition")
+
+        def cell(c, m):
+            return f"{f1.loc[c, m]:.2f}" + (f" \u00b1 {std.loc[c, m]:.2f}" if std is not None else "")
+        ui.html_table([{"Condition": c, **{m: cell(c, m) for m in methods}} for c in f1.index],
+                      ["Condition"] + methods, numeric=tuple(methods), title="F1 score by condition (mean \u00b1 std)")
+
+        ui.section_header("Error analysis", "Which colours are confused, which pipeline step matters, and how the "
+                                            "colour is named.")
+        h1, h2 = st.columns(2, gap="large")
+        if (res / "confusion.csv").exists():
+            conf = pd.read_csv(res / "confusion.csv")
+            with h1, ui.card_container():
+                options = [m for m in METHOD_COLOURS if m in set(conf["method"])]
+                cm_method = st.selectbox("Method", options, index=options.index("HSV threshold")
+                                         if "HSV threshold" in options else 0, key="cm_method")
+                cm = conf[conf["method"] == cm_method].pivot_table(
+                    index="true", columns="predicted", values="count", aggfunc="sum", fill_value=0)
+                cm = cm.div(cm.sum(axis=1).replace(0, 1), axis=0)
+                ui.show_fig(ui.heatmap_fig(cm, "Colour confusion (row-normalised)", "Predicted colour",
+                                           "True colour", height=380))
+        if (res / "naming.csv").exists():
+            nm = pd.read_csv(res / "naming.csv").set_index("condition")[["HSV rules", "CIELAB distance"]] / 100
+            with h2, ui.card_container():
+                ui.show_fig(ui.heatmap_fig(nm, "Colour naming accuracy (true box given)", "Method", None,
+                                           height=380))
+        if (res / "ablation.csv").exists():
+            abl = pd.read_csv(res / "ablation.csv")
+            tab = abl.pivot(index="variant", columns="condition", values="f1")
+            tab = tab.reindex(list(dict.fromkeys(abl["variant"])))[list(dict.fromkeys(abl["condition"]))]
+            with ui.card_container():
+                ui.show_fig(ui.heatmap_fig(tab, "Ablation study: F1 when one step is removed or added",
+                                           None, None, height=60 + 36 * len(tab)))
+
+        ui.section_header("Tracking and speed")
+        t1, t2 = st.columns(2, gap="large")
+        if (res / "tracking.csv").exists():
+            with t1, ui.card_container():
+                ui.show_fig(tracking_fig(pd.read_csv(res / "tracking.csv")))
+        if (res / "fps.csv").exists():
+            with t2, ui.card_container():
+                ui.show_fig(fps_fig(pd.read_csv(res / "fps.csv")))
+        if (res / "real_labelled.csv").exists():
+            lab = pd.read_csv(res / "real_labelled.csv")
+            names = {"precision": "Precision", "recall": "Recall", "f1": "F1",
+                     "found_ignoring_colour": "Found (any colour)"}
+            cols = list(names.values())
+            ui.html_table([{"Method": r["method"], "Photos": int(r["photos"]), "Objects": int(r["objects"]),
+                            **{n: f"{r[c]:.2f}" for c, n in names.items()}} for _, r in lab.iterrows()],
+                          ["Method", "Photos", "Objects"] + cols, numeric=("Photos", "Objects", *cols),
+                          title="Hand-labelled real photos (label more with annotate.py)")
         md = res / "results_table.md"
         if md.exists():
             st.download_button("Download results tables (Markdown)", md.read_text(), "results_table.md", key="dl_md")
 
     ui.section_header("Limitations and future work")
     l1, l2 = st.columns(2, gap="large")
-    ui.info_card("Limitations", "Fixed HSV ranges are affected by low light, clipping and colour casts. "
-                 "Same-coloured background objects cause false positives. Shape labels suit only flat shapes. "
-                 "The centroid tracker can swap identities when objects cross. YOLOv8n recognises only the 80 COCO "
-                 "classes and runs at about 25 FPS on a CPU. Accuracy was measured on synthetic scenes.", target=l1)
-    ui.info_card("Future work", "Adaptive thresholds (Otsu on S, automatic minimum V). Colour naming in LAB after "
-                 "white balance. Kalman filter or SORT tracking. Fine-tuning YOLO on custom objects and "
-                 "evaluation with mAP on labelled photographs. ONNX or OpenVINO export for faster CPU inference.",
-                 target=l2)
+    ui.info_card("Limitations", "Thresholds still fail when an object has the same hue as the background. The "
+                 "clutter filter removes some textured regions but not flat, same-coloured ones. Shape labels "
+                 "suit only flat shapes. The fine-tuned YOLO model knows only four synthetic shapes and misses "
+                 "partly hidden objects. ONNX Runtime was not faster than PyTorch on our test CPU. The labelled "
+                 "real-photo set is very small, so its numbers are only indicative.", target=l1)
+    ui.info_card("Future work", "Label 50 or more real photos with annotate.py and report mAP on them. Fine-tune "
+                 "YOLO on real photos of the target objects. Try OpenVINO or INT8 quantisation for faster CPU "
+                 "inference. Learn the colour boundaries from data (for example a small classifier on LAB values) "
+                 "instead of fixed prototypes. Re-identification features for long occlusions.", target=l2)
 
 
 # ===========================================================================
 # Page: About
 # ===========================================================================
 def page_about():
+    """About page: team, course, technologies and the list of algorithms."""
     ui.page_header("About", "Project team, course details and the technologies used.")
     ui.section_header("Team")
     for col, (name, role) in zip(st.columns(len(TEAM)), TEAM):
@@ -851,15 +1115,18 @@ def page_about():
     ui.kv_card("Course", [("Course", COURSE), ("Class", CLASS_NAME), ("Instructor", INSTRUCTOR),
                           ("Project", "Semester project")], target=c1)
     versions = {}
-    for mod in ("cv2", "numpy", "matplotlib", "plotly", "streamlit", "ultralytics"):
+    for mod in ("cv2", "numpy", "matplotlib", "plotly", "streamlit", "ultralytics", "onnxruntime", "lap"):
         try:
-            versions[mod] = __import__(mod).__version__
+            versions[mod] = getattr(__import__(mod), "__version__", "installed")
         except ImportError:
             versions[mod] = "not installed"
     ui.html_table([
         {"Library": "OpenCV", "Version": versions["cv2"], "Used for": "Image processing and classical detection"},
         {"Library": "NumPy", "Version": versions["numpy"], "Used for": "Arrays and from-scratch implementations"},
-        {"Library": "Ultralytics", "Version": versions["ultralytics"], "Used for": "YOLOv8n object detection"},
+        {"Library": "Ultralytics", "Version": versions["ultralytics"],
+         "Used for": "YOLOv8n detection, fine-tuning and ByteTrack"},
+        {"Library": "ONNX Runtime", "Version": versions["onnxruntime"], "Used for": "Optional faster CPU inference"},
+        {"Library": "lap", "Version": versions["lap"], "Used for": "Hungarian assignment in the Kalman tracker"},
         {"Library": "Streamlit", "Version": versions["streamlit"], "Used for": "User interface"},
         {"Library": "Plotly", "Version": versions["plotly"], "Used for": "Interactive charts"},
         {"Library": "Matplotlib", "Version": versions["matplotlib"], "Used for": "Report figures"},

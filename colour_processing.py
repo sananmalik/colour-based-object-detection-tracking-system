@@ -16,6 +16,8 @@ All functions take BGR uint8 images (OpenCV convention) and return uint8
 images unless stated otherwise. Nothing here needs a GPU.
 """
 
+from __future__ import annotations
+
 import cv2
 import numpy as np
 
@@ -63,7 +65,7 @@ CHANNEL_INFO = {
 }
 
 
-def convert_colour_spaces(img_bgr):
+def convert_colour_spaces(img_bgr: np.ndarray) -> dict:
     """Convert a BGR image into all colour spaces used in the project.
 
     Returns a dict:  space_name -> {"image": converted image,
@@ -89,7 +91,7 @@ def convert_colour_spaces(img_bgr):
     }
 
 
-def hue_channel_visual(img_bgr):
+def hue_channel_visual(img_bgr: np.ndarray) -> np.ndarray:
     """Display-friendly hue: every pixel at full S and V so only the hue shows."""
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
     hsv[:, :, 1] = 255
@@ -100,7 +102,7 @@ def hue_channel_visual(img_bgr):
 # ===========================================================================
 # 2. HISTOGRAMS AND HISTOGRAM EQUALIZATION
 # ===========================================================================
-def compute_histograms(img, bins=256, value_range=(0, 256)):
+def compute_histograms(img: np.ndarray, bins: int = 256, value_range: tuple = (0, 256)) -> list[np.ndarray]:
     """Histogram of every channel. Works for 2-D (gray) or 3-D images.
 
     Returns a list of 1-D float arrays (one per channel), each of length `bins`.
@@ -114,13 +116,13 @@ def compute_histograms(img, bins=256, value_range=(0, 256)):
     return hists
 
 
-def equalize_gray(img_bgr):
+def equalize_gray(img_bgr: np.ndarray) -> np.ndarray:
     """Standard histogram equalization on the grayscale image."""
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
     return cv2.equalizeHist(gray)
 
 
-def equalize_rgb_separately(img_bgr):
+def equalize_rgb_separately(img_bgr: np.ndarray) -> np.ndarray:
     """WRONG WAY (for colour): equalize B, G and R independently.
 
     Each channel gets its own, different mapping curve, so the ratio
@@ -130,7 +132,7 @@ def equalize_rgb_separately(img_bgr):
     return cv2.merge([cv2.equalizeHist(c) for c in channels])
 
 
-def equalize_hsv_v(img_bgr):
+def equalize_hsv_v(img_bgr: np.ndarray) -> np.ndarray:
     """RIGHT WAY: equalize only the V (brightness) channel of HSV.
 
     H and S are untouched, so colours stay the same; only contrast improves.
@@ -140,7 +142,8 @@ def equalize_hsv_v(img_bgr):
     return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
 
-def mean_hue_shift(original_bgr, processed_bgr, min_saturation=40, min_value=40):
+def mean_hue_shift(original_bgr: np.ndarray, processed_bgr: np.ndarray, min_saturation: int = 40,
+                   min_value: int = 40) -> float:
     """Average hue change (in degrees, 0-180) between two images.
 
     Measures *colour distortion*. Only reasonably coloured pixels (not gray,
@@ -160,7 +163,7 @@ def mean_hue_shift(original_bgr, processed_bgr, min_saturation=40, min_value=40)
 # ===========================================================================
 # 3. COLOUR ENHANCEMENT
 # ===========================================================================
-def gamma_correction(img, gamma=1.0):
+def gamma_correction(img: np.ndarray, gamma: float = 1.0) -> np.ndarray:
     """Power-law transform:  out = 255 * (in / 255) ** (1 / gamma).
 
     gamma > 1 brightens dark regions, gamma < 1 darkens the image.
@@ -171,7 +174,8 @@ def gamma_correction(img, gamma=1.0):
     return cv2.LUT(img, ensure_uint8(np.round(lut)))
 
 
-def contrast_stretching(img_bgr, low_pct=2, high_pct=98, preserve_colour=True):
+def contrast_stretching(img_bgr: np.ndarray, low_pct: float = 2, high_pct: float = 98,
+                        preserve_colour: bool = True) -> np.ndarray:
     """Linear contrast stretching (min-max normalisation with percentiles).
 
     Maps the `low_pct` percentile to 0 and the `high_pct` percentile to 255.
@@ -196,7 +200,7 @@ def contrast_stretching(img_bgr, low_pct=2, high_pct=98, preserve_colour=True):
     return cv2.merge([stretch(c) for c in cv2.split(img_bgr)])
 
 
-def clahe_on_lab(img_bgr, clip_limit=2.0, tile_grid=8):
+def clahe_on_lab(img_bgr: np.ndarray, clip_limit: float = 2.0, tile_grid: int = 8) -> np.ndarray:
     """CLAHE (Contrast Limited Adaptive Histogram Equalization) on L of LAB.
 
     - Adaptive: the image is split into tile_grid x tile_grid tiles and each
@@ -211,7 +215,7 @@ def clahe_on_lab(img_bgr, clip_limit=2.0, tile_grid=8):
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
-def gray_world_white_balance(img_bgr):
+def gray_world_white_balance(img_bgr: np.ndarray) -> np.ndarray:
     """Gray-World white balance.
 
     Assumption: on average, a natural scene is gray, i.e. mean(R)=mean(G)=mean(B).
@@ -225,12 +229,12 @@ def gray_world_white_balance(img_bgr):
     return ensure_uint8(img * gains)
 
 
-def add_colour_cast(img_bgr, b=0.8, g=0.95, r=1.25):
+def add_colour_cast(img_bgr: np.ndarray, b: float = 0.8, g: float = 0.95, r: float = 1.25) -> np.ndarray:
     """Simulate a warm (yellow/orange) light by scaling channels - used to demo WB."""
     return ensure_uint8(img_bgr.astype(np.float32) * np.array([b, g, r], np.float32))
 
 
-def adjust_brightness(img_bgr, factor):
+def adjust_brightness(img_bgr: np.ndarray, factor: float) -> np.ndarray:
     """Multiply intensities by `factor` (0.3 = low light, 1.6 = bright light)."""
     return ensure_uint8(img_bgr.astype(np.float32) * factor)
 
@@ -238,14 +242,14 @@ def adjust_brightness(img_bgr, factor):
 # ===========================================================================
 # 4. FILTERING (noise reduction)
 # ===========================================================================
-def add_gaussian_noise(img, sigma=20, seed=0):
+def add_gaussian_noise(img: np.ndarray, sigma: float = 20, seed: int = 0) -> np.ndarray:
     """Add zero-mean Gaussian noise (to demonstrate the filters)."""
     rng = np.random.default_rng(seed)
     noise = rng.normal(0, sigma, img.shape)
     return ensure_uint8(img.astype(np.float32) + noise)
 
 
-def add_salt_pepper_noise(img, amount=0.03, seed=0):
+def add_salt_pepper_noise(img: np.ndarray, amount: float = 0.03, seed: int = 0) -> np.ndarray:
     """Set a fraction `amount` of pixels to pure black or white."""
     rng = np.random.default_rng(seed)
     out = img.copy()
@@ -261,26 +265,27 @@ def _odd(k):
     return k if k % 2 == 1 else k + 1
 
 
-def gaussian_filter(img, ksize=5, sigma=0):
+def gaussian_filter(img: np.ndarray, ksize: int = 5, sigma: float = 0) -> np.ndarray:
     """Weighted average with a Gaussian kernel. Good for Gaussian noise, blurs edges."""
     k = _odd(ksize)
     return cv2.GaussianBlur(img, (k, k), sigma)
 
 
-def median_filter(img, ksize=5):
+def median_filter(img: np.ndarray, ksize: int = 5) -> np.ndarray:
     """Replace each pixel by the median of its neighbourhood.
     Best for salt-and-pepper noise; keeps edges better than averaging."""
     return cv2.medianBlur(img, _odd(ksize))
 
 
-def bilateral_filter(img, d=9, sigma_colour=75, sigma_space=75):
+def bilateral_filter(img: np.ndarray, d: int = 9, sigma_colour: float = 75,
+                     sigma_space: float = 75) -> np.ndarray:
     """Edge-preserving smoothing: neighbours are weighted by BOTH spatial
     distance (sigma_space) AND colour difference (sigma_colour), so pixels
     across an edge (very different colour) contribute almost nothing."""
     return cv2.bilateralFilter(img, int(d), float(sigma_colour), float(sigma_space))
 
 
-def psnr(reference, test):
+def psnr(reference: np.ndarray, test: np.ndarray) -> float:
     """Peak Signal-to-Noise Ratio in dB (higher = closer to the reference)."""
     mse = np.mean((reference.astype(np.float64) - test.astype(np.float64)) ** 2)
     if mse == 0:
@@ -303,7 +308,7 @@ COLORMAPS = {
 }
 
 
-def pseudo_colour(img, cmap="JET"):
+def pseudo_colour(img: np.ndarray, cmap: str = "JET") -> np.ndarray:
     """Map gray levels to colours (heat map). Input may be gray or BGR.
 
     Humans can tell apart only ~30 gray shades but thousands of colours, so
@@ -314,7 +319,7 @@ def pseudo_colour(img, cmap="JET"):
     return cv2.applyColorMap(gray, COLORMAPS[cmap])
 
 
-def pseudo_colour_scratch(gray):
+def pseudo_colour_scratch(gray: np.ndarray) -> np.ndarray:
     """Simple 'heat' colour map built by hand with NumPy (for explanation).
 
     intensity 0 -> black, then red, then yellow, then 255 -> white.
@@ -331,14 +336,14 @@ def pseudo_colour_scratch(gray):
 # ===========================================================================
 # 6. FROM-SCRATCH IMPLEMENTATIONS (NumPy only) + comparison with OpenCV
 # ===========================================================================
-def rgb_to_gray_scratch(img_bgr):
+def rgb_to_gray_scratch(img_bgr: np.ndarray) -> np.ndarray:
     """Grayscale from scratch: Y = 0.299 R + 0.587 G + 0.114 B (ITU-R BT.601)."""
     img = img_bgr.astype(np.float32)
     gray = 0.114 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.299 * img[:, :, 2]
     return ensure_uint8(np.round(gray))
 
 
-def bgr_to_hsv_scratch(img_bgr):
+def bgr_to_hsv_scratch(img_bgr: np.ndarray) -> np.ndarray:
     """RGB -> HSV from scratch, vectorised with NumPy.
 
     Output uses the same 8-bit convention as OpenCV:
@@ -380,7 +385,7 @@ def bgr_to_hsv_scratch(img_bgr):
     return np.stack([h8, s8, v8], axis=2).astype(np.uint8)
 
 
-def histogram_equalization_scratch(gray):
+def histogram_equalization_scratch(gray: np.ndarray) -> np.ndarray:
     """Histogram equalization from scratch (NumPy only).
 
     Steps:
@@ -404,7 +409,7 @@ def histogram_equalization_scratch(gray):
     return lut[gray]
 
 
-def compare_scratch_vs_opencv(img_bgr, repeats=5):
+def compare_scratch_vs_opencv(img_bgr: np.ndarray, repeats: int = 5) -> list[dict]:
     """Time and compare our NumPy implementations against OpenCV.
 
     Returns a list of dicts (one row per operation) with:

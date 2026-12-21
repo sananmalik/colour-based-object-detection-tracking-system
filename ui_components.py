@@ -28,7 +28,8 @@ from styles import ACCENT, BORDER, CSS, MUTED, TEXT
 from utils import DRAW_COLOURS
 
 # Chart colours (validated for colour-blind separation on the dark surface)
-SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05"]
+SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23"]  # dark-mode palette slots 1-6
+SEQ_SCALE = [[0.0, "#141A2A"], [0.5, "#1f5f9e"], [1.0, "#5fb0ff"]]           # one-hue sequential (heatmaps)
 CHANNEL_COLOURS = {"R": "#eb6263", "G": "#0aac23", "B": "#338ced"}
 NEUTRAL = "#C9CED8"
 _ids = itertools.count()
@@ -38,6 +39,7 @@ _ids = itertools.count()
 # Page structure
 # ---------------------------------------------------------------------------
 def inject_css():
+    """Insert the app's stylesheet (from styles.py) once per run."""
     st.markdown(CSS, unsafe_allow_html=True)
 
 
@@ -47,22 +49,26 @@ def _e(text):
 
 
 def hero(title, subtitle, meta):
+    """Large title block used on the Home page."""
     st.markdown(f"""<div class="hero"><h1>{_e(title)}</h1>
     <div class="subtitle">{_e(subtitle)}</div><div class="meta">{_e(meta)}</div></div>""",
                 unsafe_allow_html=True)
 
 
 def page_header(title, description):
+    """Page title with a one-line description."""
     st.markdown(f'<div class="page-head"><h2>{_e(title)}</h2><p>{_e(description)}</p></div>',
                 unsafe_allow_html=True)
 
 
 def section_header(title, description=None):
+    """Section title with an optional subtitle."""
     d = f"<p>{_e(description)}</p>" if description else ""
     st.markdown(f'<div class="section-head"><h3>{_e(title)}</h3>{d}</div>', unsafe_allow_html=True)
 
 
 def sidebar_label(text):
+    """Small uppercase label in the sidebar."""
     st.sidebar.markdown(f'<div class="sb-label">{_e(text)}</div>', unsafe_allow_html=True)
 
 
@@ -72,6 +78,7 @@ def card_container():
 
 
 def note(text):
+    """Muted explanatory text."""
     st.markdown(f'<div class="note">{text}</div>', unsafe_allow_html=True)
 
 
@@ -115,11 +122,13 @@ def image_card(img, title, side_text="", description="", target=None):
 
 
 def info_card(title, body_html, target=None):
+    """Card with a title and a paragraph of HTML text."""
     (target or st).markdown(f'<div class="card"><h4>{_e(title)}</h4><p>{body_html}</p></div>',
                             unsafe_allow_html=True)
 
 
 def swatch(bgr):
+    """HTML for a small square showing a colour."""
     b, g, r = [int(c) for c in bgr]
     return f'<span class="swatch" style="background: rgb({r},{g},{b});"></span>'
 
@@ -162,6 +171,7 @@ def pipeline_diagram(steps):
 
 
 def live_indicator(target=None):
+    """Small 'live' status label for the webcam view."""
     (target or st).markdown('<span class="live"><span class="dot"></span>LIVE</span>', unsafe_allow_html=True)
 
 
@@ -186,6 +196,90 @@ def style_fig(fig, height=320, title=None, x_title=None, y_title=None, legend=Tr
                      linecolor="rgba(255,255,255,0.15)", title_text=y_title, title_font=dict(color=MUTED))
     fig.update_traces(marker_line_width=0, selector=dict(type="bar"))
     return fig
+
+
+def heatmap_fig(table, title=None, x_title=None, y_title=None, height=360, zmax=1.0, fmt=".2f"):
+    """Annotated heatmap of a DataFrame (rows x columns) on a single-hue sequential scale."""
+    import plotly.graph_objects as go
+    z = table.values.astype(float)
+    xs, ys = [str(c) for c in table.columns], [str(i) for i in table.index]
+    fig = go.Figure(go.Heatmap(z=z, x=xs, y=ys, colorscale=SEQ_SCALE, zmin=0, zmax=zmax, showscale=False,
+                               hovertemplate="%{y}<br>%{x}<br>%{z:.2f}<extra></extra>", xgap=2, ygap=2))
+    # value labels: dark text on light cells, light text on dark cells (readable on every cell)
+    for i, y in enumerate(ys):
+        for j, x in enumerate(xs):
+            light_cell = z[i, j] / zmax > 0.6
+            fig.add_annotation(x=x, y=y, text=format(z[i, j], fmt), showarrow=False,
+                               font=dict(family="JetBrains Mono, monospace", size=11,
+                                         color="#0B0F19" if light_cell else "#E6EDF7"))
+    style_fig(fig, height, title, x_title, y_title, legend=False)
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False, side="bottom")
+    return fig
+
+
+def before_after_slider(before, after, width=860, label_before="Before", label_after="After"):
+    """Improvement 16: before/after comparison slider that works OFFLINE.
+
+    Two images are stacked; the 'before' image is clipped at the divider
+    position (CSS clip-path). Dragging anywhere on the image or using the
+    range control moves the divider. Everything is inline HTML and JavaScript,
+    so no script is downloaded from the internet.
+    """
+    h, w = before.shape[:2]
+    height = int(round(width * h / w))
+    b, a = to_data_uri(before), to_data_uri(after)
+    doc = f"""
+<style>
+  body {{ margin: 0; background: transparent; font-family: Inter, system-ui, sans-serif; }}
+  .ba {{ position: relative; width: 100%; max-width: {width}px; aspect-ratio: {w} / {h};
+         border-radius: 10px; overflow: hidden; cursor: ew-resize; user-select: none; touch-action: none; }}
+  .ba img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+             pointer-events: none; }}
+  .ba .top {{ clip-path: inset(0 50% 0 0); }}
+  .ba .line {{ position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #ffffff;
+               transform: translateX(-1px); box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }}
+  .ba .knob {{ position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+               border-radius: 50%; background: #ffffff; border: 1px solid rgba(0,0,0,0.25); }}
+  .ba .knob::before, .ba .knob::after {{ content: ""; position: absolute; top: 10px; border: 5px solid transparent; }}
+  .ba .knob::before {{ left: 3px; border-right-color: #0B0F19; }}
+  .ba .knob::after {{ right: 3px; border-left-color: #0B0F19; }}
+  .ba .lab {{ position: absolute; top: 10px; padding: 3px 8px; border-radius: 6px; font-size: 12px;
+              background: rgba(11,15,25,0.72); color: #E6EAF2; }}
+  .ba .l1 {{ left: 10px; }} .ba .l2 {{ right: 10px; }}
+</style>
+<div class="ba" id="ba" role="slider" aria-label="Before and after divider" aria-valuemin="0"
+     aria-valuemax="100" aria-valuenow="50" tabindex="0">
+  <img src="{a}" alt="{html.escape(label_after)}"/>
+  <img class="top" id="top" src="{b}" alt="{html.escape(label_before)}"/>
+  <div class="line" id="line"></div><div class="knob" id="knob"></div>
+  <span class="lab l1">{html.escape(label_before)}</span><span class="lab l2">{html.escape(label_after)}</span>
+</div>
+<script>
+(() => {{
+  const box = document.getElementById("ba"), upper = document.getElementById("top"),
+        line = document.getElementById("line"), knob = document.getElementById("knob");
+  let pos = 50, dragging = false;
+  function set(p) {{
+    pos = Math.max(0, Math.min(100, p));
+    upper.style.clipPath = "inset(0 " + (100 - pos) + "% 0 0)";
+    line.style.left = pos + "%"; knob.style.left = pos + "%";
+    box.setAttribute("aria-valuenow", Math.round(pos));
+  }}
+  function fromEvent(e) {{ const r = box.getBoundingClientRect(); set(100 * (e.clientX - r.left) / r.width); }}
+  box.addEventListener("pointerdown", e => {{ dragging = true; box.setPointerCapture(e.pointerId); fromEvent(e); }});
+  box.addEventListener("pointermove", e => {{ if (dragging) fromEvent(e); }});
+  box.addEventListener("pointerup", () => dragging = false);
+  box.addEventListener("keydown", e => {{
+    if (e.key === "ArrowLeft") set(pos - 2); if (e.key === "ArrowRight") set(pos + 2);
+  }});
+}})();
+</script>"""
+    if hasattr(st, "iframe"):  # Streamlit >= 1.52; components.v1.html is deprecated
+        st.iframe(doc, height=height + 6)
+    else:
+        import streamlit.components.v1 as components
+        components.html(doc, height=height + 6)
 
 
 def show_fig(fig, target=None):

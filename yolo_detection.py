@@ -12,26 +12,45 @@ PART 2B - Deep-learning detection (YOLOv8n) + dominant colour with K-Means.
 
 Runs on CPU. The first run downloads yolov8n.pt (~6 MB) automatically.
 
+Improvements added later:
+  - colour naming in CIELAB (naming="lab", improvement 5)
+  - a model fine-tuned on our coloured shapes (models/yolov8n_shapes.pt, improvement 4)
+  - ByteTrack tracking through Ultralytics (track(), improvement 7)
+  - ONNX export for faster CPU inference (export_onnx(), improvement 9)
+  - running the detector only on every N-th frame (FrameSkipper, improvement 10)
+
 Command line:
     python yolo_detection.py --image sample_images/bus.jpg
     python yolo_detection.py --image photo.jpg --only red blue
     python yolo_detection.py --video 0                 # webcam
 """
 
+from __future__ import annotations
+
 import argparse
+import time
+from pathlib import Path
 
 import cv2
 import numpy as np
 
-from utils import DRAW_COLOURS, FPSCounter, bgr_to_colour_name, load_image
+from utils import DRAW_COLOURS, PROJECT_ROOT, FPSCounter, ThreadedCapture, bgr_to_colour_name, load_image
 
 DEFAULT_MODEL = "yolov8n.pt"
+CUSTOM_MODEL = PROJECT_ROOT / "models" / "yolov8n_shapes.pt"   # from train_custom_yolo.py
+MODELS = {"YOLOv8n (COCO, 80 classes)": DEFAULT_MODEL, "YOLOv8n fine-tuned on shapes": str(CUSTOM_MODEL)}
+
+
+def available_models() -> dict[str, str]:
+    """Model choices for the GUI; the fine-tuned model only if its weights exist."""
+    return {k: v for k, v in MODELS.items() if v == DEFAULT_MODEL or Path(v).exists()}
 
 
 # ===========================================================================
 # K-Means (implemented from scratch with NumPy) + dominant colour
 # ===========================================================================
-def kmeans_numpy(pixels, k=3, max_iter=20, tol=0.5, seed=0):
+def kmeans_numpy(pixels: np.ndarray, k: int = 3, max_iter: int = 20, tol: float = 0.5,
+                 seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """K-Means clustering written with NumPy only.
 
     pixels : (N, 3) float array (one row per pixel)
@@ -59,7 +78,7 @@ def kmeans_numpy(pixels, k=3, max_iter=20, tol=0.5, seed=0):
     return centres, labels, counts
 
 
-def kmeans_opencv(pixels, k=3):
+def kmeans_opencv(pixels: np.ndarray, k: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Same clustering with OpenCV's optimised cv2.kmeans (for comparison)."""
     k = min(k, len(pixels))
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5)
@@ -68,8 +87,8 @@ def kmeans_opencv(pixels, k=3):
     return centres, labels, np.bincount(labels, minlength=k)
 
 
-def dominant_colour(img_bgr, bbox, k=3, inner=0.6, sample_size=40, prefer_chromatic=True,
-                    method="numpy"):
+def dominant_colour(img_bgr: np.ndarray, bbox: tuple, k: int = 3, inner: float = 0.6, sample_size: int = 40,
+                    prefer_chromatic: bool = True, method: str = "numpy", naming: str = "hsv") -> dict:
     """Dominant colour of the region inside bbox.
 
     - inner      : keep only the central `inner` fraction of the box, because
@@ -79,6 +98,7 @@ def dominant_colour(img_bgr, bbox, k=3, inner=0.6, sample_size=40, prefer_chroma
     - prefer_chromatic: if the biggest cluster is white/gray/black (e.g. a
                    window or tyre) but a coloured cluster has >= 25 % of the
                    pixels, report the coloured one ("Red Car", not "Gray Car").
+    - naming     : "hsv" (hue bands) or "lab" (nearest CIELAB reference, improvement 5)
     Returns dict: name, bgr, share (fraction of pixels), palette (all clusters).
     """
     x1, y1, x2, y2 = [int(v) for v in bbox]
@@ -95,7 +115,7 @@ def dominant_colour(img_bgr, bbox, k=3, inner=0.6, sample_size=40, prefer_chroma
     order = np.argsort(-counts)
     total = counts.sum()
     palette = [{"bgr": tuple(int(c) for c in centres[i]), "share": counts[i] / total,
-                "name": bgr_to_colour_name(centres[i])} for i in order if counts[i] > 0]
+                "name": bgr_to_colour_name(centres[i], naming)} for i in order if counts[i] > 0]
 
     best = palette[0]
     if prefer_chromatic and best["name"] in ("white", "gray", "black"):
@@ -110,32 +130,35 @@ def dominant_colour(img_bgr, bbox, k=3, inner=0.6, sample_size=40, prefer_chroma
 # YOLO detector
 # ===========================================================================
 class YOLODetector:
-    """Thin wrapper around Ultralytics YOLOv8 that adds colour labels."""
+    """Thin wrapper around Ultralytics YOLOv8 that adds colour labels.
 
-    def __init__(self, model_path=DEFAULT_MODEL, conf=0.35, imgsz=640):
+    model_path : "yolov8n.pt" (COCO), models/yolov8n_shapes.pt (fine-tuned) or an exported .onnx file
+    naming     : "hsv" or "lab" colour naming
+    """
+
+    def __init__(self, model_path: str = DEFAULT_MODEL, conf: float = 0.35, imgsz: int = 640,
+                 naming: str = "hsv"):
         from ultralytics import YOLO  # imported here so other modules work without it
-        self.model = YOLO(model_path)
+        self.model_path = str(model_path)
+        self.model = YOLO(self.model_path, task="detect")
         self.conf = conf
         self.imgsz = imgsz
+        self.naming = naming
         self.class_names = self.model.names  # {0: 'person', 1: 'bicycle', ...}
 
-    def detect(self, img_bgr, with_colour=True, k=3, classes=None):
-        """Run YOLO on one BGR image.
-
-        Returns a list of dicts: class_name, conf, bbox (x1, y1, x2, y2),
-        centroid, and (if with_colour) colour, colour_bgr, colour_share, label.
-        """
-        res = self.model.predict(img_bgr, conf=self.conf, imgsz=self.imgsz, device="cpu",
-                                 classes=classes, verbose=False)[0]
+    def _to_dets(self, res, img_bgr: np.ndarray, with_colour: bool, k: int) -> list[dict]:
         dets = []
-        for box in res.boxes:
+        ids = res.boxes.id.int().tolist() if res.boxes.id is not None else [None] * len(res.boxes)
+        for box, tid in zip(res.boxes, ids):
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             cls_name = self.class_names[int(box.cls[0])]
             d = {"class_name": cls_name, "conf": float(box.conf[0]),
-                 "bbox": (int(x1), int(y1), int(x2), int(y2)),
+                 "bbox": (int(x1), int(y1), int(x2), int(y2)), "box_format": "xyxy",
                  "centroid": (int((x1 + x2) / 2), int((y1 + y2) / 2))}
+            if tid is not None:
+                d["track_id"] = int(tid)
             if with_colour:
-                dc = dominant_colour(img_bgr, d["bbox"], k=k)
+                dc = dominant_colour(img_bgr, d["bbox"], k=k, naming=self.naming)
                 d.update(colour=dc["name"], colour_bgr=dc["bgr"], colour_share=dc["share"],
                          palette=dc["palette"], label=f"{dc['name'].capitalize()} {cls_name.capitalize()}")
             else:
@@ -143,8 +166,95 @@ class YOLODetector:
             dets.append(d)
         return dets
 
+    def detect(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
+               classes: list[int] | None = None) -> list[dict]:
+        """Run YOLO on one BGR image.
 
-def filter_detections(dets, colours=None, classes=None, min_conf=0.0):
+        Returns a list of dicts: class_name, conf, bbox (x1, y1, x2, y2),
+        centroid, and (if with_colour) colour, colour_bgr, colour_share, label.
+        """
+        res = self.model.predict(img_bgr, conf=self.conf, imgsz=self.imgsz, device="cpu",
+                                 classes=classes, verbose=False)[0]
+        return self._to_dets(res, img_bgr, with_colour, k)
+
+    def track(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
+              classes: list[int] | None = None, tracker: str = "bytetrack.yaml") -> list[dict]:
+        """Improvement 7: detection + ByteTrack (Ultralytics' built-in tracker).
+
+        ByteTrack predicts every track with a Kalman filter and associates boxes
+        by IoU in two rounds: first the confident detections, then the
+        LOW-confidence ones, which recovers objects that are partly hidden.
+        Call it on consecutive video frames; each detection gets "track_id".
+        Call reset_tracker() before a new video.
+        """
+        res = self.model.track(img_bgr, conf=min(self.conf, 0.25), imgsz=self.imgsz, device="cpu",
+                               classes=classes, persist=True, tracker=tracker, verbose=False)[0]
+        return [d for d in self._to_dets(res, img_bgr, with_colour, k) if d["conf"] >= self.conf]
+
+    def reset_tracker(self) -> None:
+        """Forget all ByteTrack tracks (start of a new video)."""
+        predictor = getattr(self.model, "predictor", None)
+        if predictor is not None and getattr(predictor, "trackers", None):
+            for t in predictor.trackers:
+                t.reset()
+
+
+# ===========================================================================
+# Improvement 9: ONNX export for faster CPU inference
+# ---------------------------------------------------------------------------
+# ONNX is an open format for neural networks. ONNX Runtime runs the exported
+# graph with optimised CPU kernels and without PyTorch's Python overhead,
+# which usually makes YOLOv8n noticeably faster on a laptop CPU. The input
+# size is fixed at export time, so one file is exported per image size.
+# ===========================================================================
+def onnx_path(model_path: str = DEFAULT_MODEL, imgsz: int = 640) -> Path:
+    """Where the exported ONNX file for this model and size is stored."""
+    stem = Path(model_path).stem
+    return PROJECT_ROOT / "models" / f"{stem}_{imgsz}.onnx"
+
+
+def export_onnx(model_path: str = DEFAULT_MODEL, imgsz: int = 640) -> Path:
+    """Export (once) and return the .onnx path. Needs the onnx + onnxruntime packages."""
+    target = onnx_path(model_path, imgsz)
+    if target.exists():
+        return target
+    from ultralytics import YOLO
+    exported = Path(YOLO(model_path).export(format="onnx", imgsz=imgsz, dynamic=False, simplify=True,
+                                            device="cpu", verbose=False))
+    target.parent.mkdir(exist_ok=True)
+    exported.replace(target)
+    return target
+
+
+# ===========================================================================
+# Improvement 10: run the detector only on every N-th frame
+# ---------------------------------------------------------------------------
+# YOLO is the slow part of the video loop. On the frames in between, a Kalman
+# tracker PREDICTS where each object has moved (tracking.KalmanTracker
+# .predict_only). With N = 2 the detector runs half as often, so the loop is
+# almost twice as fast, at the cost of slightly less accurate boxes on the
+# predicted frames.
+# ===========================================================================
+class FrameSkipper:
+    """Wrap any detect(frame) -> detections function; run it every `every` frames."""
+
+    def __init__(self, detect_fn, every: int = 2, box_format: str = "xyxy", max_distance: float = 80):
+        from tracking import KalmanTracker
+        self.detect_fn = detect_fn
+        self.every = max(1, int(every))
+        self.tracker = KalmanTracker(max_distance=max_distance, box_format=box_format)
+        self.frame_index = 0
+
+    def __call__(self, frame: np.ndarray) -> list[dict]:
+        run_detector = self.frame_index % self.every == 0
+        self.frame_index += 1
+        if run_detector:
+            return self.tracker.update(self.detect_fn(frame))
+        return self.tracker.predict_only()
+
+
+def filter_detections(dets: list[dict], colours: list[str] | None = None, classes: list[str] | None = None,
+                      min_conf: float = 0.0) -> list[dict]:
     """Keep only detections whose colour is in `colours` and class in `classes`.
     e.g. filter_detections(dets, colours=["red"])  ->  'show me only red objects'."""
     out = []
@@ -159,13 +269,14 @@ def filter_detections(dets, colours=None, classes=None, min_conf=0.0):
     return out
 
 
-def class_name_to_id(detector, names):
+def class_name_to_id(detector: YOLODetector, names: list[str]) -> list[int]:
     """Convert class names (e.g. ['car', 'bottle']) to YOLO class ids."""
     lookup = {v: k for k, v in detector.class_names.items()}
     return [lookup[n] for n in names if n in lookup]
 
 
-def draw_yolo(img_bgr, dets, fps=None, show_swatch=True):
+def draw_yolo(img_bgr: np.ndarray, dets: list[dict], fps: float | None = None,
+              show_swatch: bool = True) -> np.ndarray:
     """Draw YOLO boxes coloured by the detected dominant colour."""
     out = img_bgr.copy()
     for d in dets:
@@ -188,18 +299,33 @@ def draw_yolo(img_bgr, dets, fps=None, show_swatch=True):
     return out
 
 
-def run_video(source=0, only_colours=None, conf=0.35, imgsz=416):
-    """Live YOLO + colour on webcam/video. A smaller imgsz (416) is used for speed on CPU."""
-    det = YOLODetector(conf=conf, imgsz=imgsz)
-    cap = cv2.VideoCapture(source)
+def run_video(source: int | str = 0, only_colours: list[str] | None = None, conf: float = 0.35,
+              imgsz: int = 416, model_path: str = DEFAULT_MODEL, use_onnx: bool = False,
+              every: int = 1, bytetrack: bool = False, naming: str = "hsv") -> None:
+    """Live YOLO + colour on webcam/video. A smaller imgsz (416) is used for speed on CPU.
+
+    use_onnx  : run the exported ONNX model (improvement 9)
+    every     : run YOLO on every N-th frame, predict in between (improvement 10)
+    bytetrack : track objects with ByteTrack (improvement 7)
+    A webcam is read in a background thread (improvement 11).
+    """
+    path = export_onnx(model_path, imgsz) if use_onnx else model_path
+    det = YOLODetector(path, conf=conf, imgsz=imgsz, naming=naming)
+    is_camera = isinstance(source, int)
+    cap = ThreadedCapture(source) if is_camera else cv2.VideoCapture(source)
     if not cap.isOpened():
         raise SystemExit(f"Could not open video source: {source}")
+    detect = det.track if bytetrack else det.detect
+    step = FrameSkipper(detect, every) if every > 1 else detect
     fps = FPSCounter()
     while True:
         ok, frame = cap.read()
         if not ok:
+            if is_camera and cap.running:  # no new camera frame yet
+                time.sleep(0.005)
+                continue
             break
-        dets = filter_detections(det.detect(frame), colours=only_colours)
+        dets = filter_detections(step(frame), colours=only_colours)
         cv2.imshow("YOLOv8 + colour (q = quit)", draw_yolo(frame, dets, fps=fps.tick()))
         if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
             break
@@ -213,13 +339,21 @@ if __name__ == "__main__":
     ap.add_argument("--video", help="video path, or 0 for webcam")
     ap.add_argument("--only", nargs="*", help="show only these colours, e.g. --only red blue")
     ap.add_argument("--conf", type=float, default=0.35)
+    ap.add_argument("--model", default=DEFAULT_MODEL, help="weights, e.g. models/yolov8n_shapes.pt")
+    ap.add_argument("--onnx", action="store_true", help="export to ONNX and run with ONNX Runtime")
+    ap.add_argument("--every", type=int, default=1, help="run YOLO on every N-th video frame")
+    ap.add_argument("--bytetrack", action="store_true", help="track objects with ByteTrack")
+    ap.add_argument("--naming", choices=["hsv", "lab"], default="hsv", help="colour naming method")
     ap.add_argument("--out", default="outputs/yolo_result.jpg")
     args = ap.parse_args()
     if args.video is not None:
-        run_video(int(args.video) if args.video.isdigit() else args.video, args.only, args.conf)
+        run_video(int(args.video) if args.video.isdigit() else args.video, args.only, args.conf,
+                  model_path=args.model, use_onnx=args.onnx, every=args.every, bytetrack=args.bytetrack,
+                  naming=args.naming)
     elif args.image:
         img = load_image(args.image, max_side=1280)
-        detector = YOLODetector(conf=args.conf)
+        detector = YOLODetector(export_onnx(args.model, 640) if args.onnx else args.model, conf=args.conf,
+                                naming=args.naming)
         dets = filter_detections(detector.detect(img), colours=args.only)
         for d in dets:
             print(f"{d['label']:<25} conf={d['conf']:.2f}  colour share={d['colour_share']:.0%}")
