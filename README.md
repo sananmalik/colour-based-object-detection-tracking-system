@@ -204,6 +204,7 @@ Each part is explained step by step, with code, a worked example and its limits,
     ├── tough_viva_questions.md # ten hard questions with model answers and follow-ups
     ├── presentation_outline.md # 10-slide presentation plan
     ├── report_structure.md     # report template with references
+    ├── report/                 # the project report: Project_Report.pdf and its source
     └── screenshots/            # GUI screenshots
 ```
 
@@ -404,6 +405,7 @@ What the tests cover:
 
 | Document | Use it for |
 |---|---|
+| [`docs/report/Project_Report.pdf`](docs/report/Project_Report.pdf) | **The project report** to submit (print-ready A4, 17 pages). Source: `project_report.md`; rebuild with `python docs/report/build_report.py` (needs `markdown`, `pypdf` and Node Playwright) |
 | [`docs/viva_guide.pdf`](docs/viva_guide.pdf) | **Start here.** Everything in one file (30 pages): concepts, results, formulas, 90 questions with answers, demo script, checklist, plus the ten tough questions and the five advanced parts as appendices |
 | [`docs/advanced_parts.md`](docs/advanced_parts.md) | The five most advanced parts, with code, worked examples and limits |
 | [`docs/tough_viva_questions.md`](docs/tough_viva_questions.md) | Ten hard questions an examiner may ask about our results, with follow-ups |

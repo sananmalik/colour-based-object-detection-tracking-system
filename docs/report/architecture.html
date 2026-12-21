@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;font-family:'Liberation Sans',Arial,sans-serif;background:#fff}
+#shot{width:900px;padding:18px;box-sizing:border-box;color:#111}
+.row{display:flex;gap:16px;justify-content:center;align-items:stretch}
+.box{border:1.6px solid #1f3b5c;border-radius:6px;padding:9px 12px;background:#f3f6fa;font-size:13.5px;line-height:1.45;text-align:center}
+.wide{width:100%;box-sizing:border-box}
+.title{font-weight:bold;color:#1f3b5c;font-size:14.5px;margin-bottom:4px}
+.col{flex:1}
+.col .box{text-align:left;height:100%;box-sizing:border-box}
+.arrow{text-align:center;font-size:20px;color:#1f3b5c;line-height:24px;margin:2px 0}
+.small{color:#444;font-size:12.5px}
+.part{display:inline-block;background:#1f3b5c;color:#fff;border-radius:3px;padding:0 6px;font-size:11.5px;margin-left:6px}
+</style></head><body><div id="shot">
+<div class="box wide"><div class="title">Input</div>sample image · uploaded image · webcam snapshot · video file · live webcam<br><span class="small">optional: simulated lighting condition (low light, bright light, shadow, colour cast, noise)</span></div>
+<div class="arrow">&#9660;</div>
+<div class="box wide" style="background:#fff"><div class="title">Colour image processing <span class="part">Part 1</span></div>colour spaces · histograms and equalization · gamma, contrast stretching, CLAHE, Gray-World · Gaussian, median, bilateral filters · pseudo-colour</div>
+<div class="arrow">&#9660;</div>
+<div class="row">
+ <div class="col"><div class="box"><div class="title">Classical pipeline <span class="part">Part 2A</span></div>
+ 1. Gaussian blur 5×5, BGR → HSV<br>2. [adaptive S<sub>min</sub>, V<sub>min</sub>: Otsu + percentile]<br>3. inRange per colour (red: 2 ranges)<br>4. opening + closing (5×5 ellipse)<br>5. contours, area ≥ 500 px<br>6. [clutter filter: solidity, texture]<br>7. moments → centroid; approxPolyDP → shape<br>→ label "Red Circle", count per colour</div></div>
+ <div class="col"><div class="box"><div class="title">Deep-learning pipeline <span class="part">Part 2B</span></div>
+ 1. YOLOv8n (COCO or fine-tuned), CPU<br>2. boxes, classes, confidence (NMS)<br>3. per box: central 60 %, 40×40, → CIELAB<br>4. K-Means, k = 3 (k-means++, 3 attempts)<br>5. largest (chromatic) cluster<br>6. colour name: HSV rules or CIELAB<br>&nbsp;<br>→ label "Blue Bus", colour filter</div></div>
+</div>
+<div class="arrow">&#9660;</div>
+<div class="box wide"><div class="title">Tracking and counting</div>centroid tracker · Kalman filter + Hungarian assignment · ByteTrack · frame skipping · line-crossing counter</div>
+<div class="arrow">&#9660;</div>
+<div class="row">
+ <div class="col"><div class="box" style="text-align:center"><div class="title">Output <span class="part">Part 4</span></div>Streamlit GUI: annotated image / video, counts, time per stage, CSV and MP4 downloads</div></div>
+ <div class="col"><div class="box" style="text-align:center"><div class="title">Evaluation <span class="part">Part 3</span></div>synthetic scenes with ground truth, 7 conditions, 3 runs: P, R, F1, MOTA, FPS, ablation</div></div>
+</div>
+</div></body></html>

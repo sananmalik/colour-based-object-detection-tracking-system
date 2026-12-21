@@ -41,3 +41,6 @@ models/*.onnx
 
 # Your original photos before labelling (annotate.py copies them into sample_images/)
 my_photos/
+
+# Report build files
+docs/report/_build/
