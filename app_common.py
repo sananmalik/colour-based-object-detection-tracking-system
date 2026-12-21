@@ -19,6 +19,7 @@ import streamlit as st
 import classical_detection as cd
 import colour_processing as cp
 import ui_components as ui
+from counting import LineCounter, direction_names, line_points
 from utils import DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_rgb, image_to_png_bytes, resize_keep_aspect
 
 
@@ -107,12 +108,14 @@ def yolo_detect_cached(img, imgsz, conf, model_path=None, naming="hsv", use_onnx
 
     Changing an unrelated widget (a filter, a page element) re-runs the script,
     but the same image with the same settings is then read from the cache
-    instead of running the network again. Returns (detections, time in ms of the first run).
+    instead of running the network again.
+    Returns (detections, total time in ms, time per stage in ms), all from the first run.
     """
     det = get_yolo(imgsz, conf, model_path, naming, use_onnx)
+    stages = {}
     t0 = time.perf_counter()
-    dets = det.detect(img, k=k)
-    return dets, (time.perf_counter() - t0) * 1000
+    dets = det.detect(img, k=k, timings=stages)
+    return dets, (time.perf_counter() - t0) * 1000, stages
 
 
 def yolo_available():
@@ -203,13 +206,15 @@ def detection_rows(dets, kind):
     return rows
 
 
-def results_panel(dets, ms, kind):
-    """Right-hand results panel: metric cards, per-colour counts and the detection table."""
+def results_panel(dets, ms, kind, stages=None):
+    """Right-hand results panel: metric cards, time per stage, per-colour counts and the detection table."""
     counts = cd.count_by_colour(dets)
     ui.metric_row([("Objects", len(dets), "", "after filtering"),
                    ("Colours", len(counts), "", "distinct colour labels")], 2)
     ui.metric_row([("Processing time", f"{ms:.1f}", "ms", "per image"),
                    ("Throughput", f"{1000 / max(ms, 1e-3):.0f}", "FPS", "1000 / time")], 2)
+    if stages:
+        ui.kv_card("Time per stage (ms)", [(name, f"{t:.2f}") for name, t in stages.items()])
     if counts:
         ui.kv_card("Objects per colour",
                    [(f'{ui.swatch(DRAW_COLOURS.get(c, (200, 200, 200)))} {c}', n) for c, n in counts.items()])
@@ -222,8 +227,8 @@ def results_panel(dets, ms, kind):
                            "text/csv", key=f"csv_{kind}")
 
 
-def detections_csv(dets, kind):
-    """Plain table of detections for spreadsheets: label, colour, confidence, box, centroid, area."""
+def detection_records(dets, kind, frame_no=None):
+    """One plain dict per detection: label, colour, confidence, box (x1, y1, x2, y2), centroid, area."""
     rows = []
     for i, d in enumerate(dets, start=1):
         if kind == "classical":
@@ -231,49 +236,100 @@ def detections_csv(dets, kind):
             x1, y1, x2, y2 = x, y, x + w, y + h
         else:
             x1, y1, x2, y2 = d["bbox"]
-        rows.append({"id": i, "label": d["label"], "colour": d.get("colour", ""),
-                     "class": d.get("class_name", d.get("shape", "")),
-                     "confidence": round(d["conf"], 4) if "conf" in d else "",
-                     "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2),
-                     "centroid_x": int(d["centroid"][0]), "centroid_y": int(d["centroid"][1]),
-                     "area_px": int(d.get("area", (x2 - x1) * (y2 - y1)))})
-    return pd.DataFrame(rows).to_csv(index=False).encode()
+        row = {} if frame_no is None else {"frame": frame_no}
+        row.update({"id": i, "track_id": d.get("track_id", ""), "label": d["label"], "colour": d.get("colour", ""),
+                    "class": d.get("class_name", d.get("shape", "")),
+                    "confidence": round(d["conf"], 4) if "conf" in d else "",
+                    "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2),
+                    "centroid_x": int(d["centroid"][0]), "centroid_y": int(d["centroid"][1]),
+                    "area_px": int(d.get("area", (x2 - x1) * (y2 - y1)))})
+        rows.append(row)
+    return rows
 
 
-def run_video_loop(process, path, prefix, max_frames, max_side):
-    """Play a video through process(frame) -> annotated frame, with live preview and download."""
+def detections_csv(dets, kind):
+    """CSV bytes of the detections of one image (download button)."""
+    return pd.DataFrame(detection_records(dets, kind)).to_csv(index=False).encode()
+
+
+def line_settings(prefix):
+    """Sidebar-free controls for the counting line. Returns (orientation, position) or None."""
+    on = st.checkbox("Count objects crossing a line", key=f"{prefix}_line_on",
+                     help="Needs tracking: every object keeps its ID, so a change of side can be detected.")
+    if not on:
+        return None
+    c1, c2 = st.columns(2)
+    orientation = c1.radio("Line", ["vertical", "horizontal"], horizontal=True, key=f"{prefix}_line_or")
+    position = c2.slider("Line position (% of the frame)", 5, 95, 50, 5, key=f"{prefix}_line_pos") / 100
+    return orientation, position
+
+
+def run_video_loop(process, path, prefix, max_frames, max_side, line=None):
+    """Play a video through process(frame) -> (annotated frame, detections).
+
+    Shows a live preview, then offers the processed video (MP4) and a per-frame
+    detection table (CSV). line = (orientation, position) adds a LineCounter.
+    """
+    kind = "classical" if prefix == "classical" else "yolo"
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         st.error("The video could not be opened.")
         return
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or max_frames
     holder, info, bar = st.empty(), st.empty(), st.progress(0.0)
-    fpsc, writer, n = FPSCounter(), None, 0
-    out_path = Path(tempfile.gettempdir()) / f"{prefix}_result.mp4"
-    while n < max_frames:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        frame = resize_keep_aspect(frame, max_side)
-        out = ui.draw_fps(process(frame), fpsc.tick())
-        if writer is None:
-            h, w = out.shape[:2]
-            fps_out = cap.get(cv2.CAP_PROP_FPS) or 25  # keep the source speed
-            writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_out, (w, h))
-        writer.write(out)
-        holder.image(bgr_to_rgb(out), width="stretch")
-        n += 1
-        bar.progress(min(n / min(total, max_frames), 1.0))
-        info.caption(f"Frame {n} of {min(total, max_frames)}")
-    cap.release()
-    if writer is not None:
-        writer.release()
-        st.toast(f"Video processed: {n} frames.")
-        st.download_button("Download processed video (MP4)", out_path.read_bytes(), file_name=out_path.name,
-                           mime="video/mp4", key=f"{prefix}_dlvid")
+    fpsc, writer, counter, n, rows = FPSCounter(), None, None, 0, []
+    names = direction_names(line[0]) if line else None
+    out_path = Path(tempfile.gettempdir()) / f"{prefix}_result_{int(time.time())}.mp4"
+    try:
+        while n < max_frames:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            frame = resize_keep_aspect(frame, max_side)
+            out, dets = process(frame)
+            rows += detection_records(dets, kind, frame_no=n)
+            if line:
+                if counter is None:
+                    counter = LineCounter(*line_points(frame.shape, *line))
+                counter.update(dets, n)
+                counter.draw(out, names)
+            out = ui.draw_fps(out, fpsc.tick())
+            if writer is None:
+                h, w = out.shape[:2]
+                fps_out = cap.get(cv2.CAP_PROP_FPS) or 25  # keep the source speed
+                writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_out, (w, h))
+            writer.write(out)
+            holder.image(bgr_to_rgb(out), width="stretch")
+            n += 1
+            bar.progress(min(n / min(total, max_frames), 1.0))
+            info.caption(f"Frame {n} of {min(total, max_frames)}")
+    finally:
+        cap.release()
+        if writer is not None:
+            writer.release()
+    if writer is None:
+        st.warning("The video has no readable frames.")
+        return
+    st.toast(f"Video processed: {n} frames.")
+    if counter is not None:
+        ui.metric_row([(names[0].capitalize(), counter.totals["forward"]),
+                       (names[1].capitalize(), counter.totals["backward"])], 2)
+        if counter.by_colour:
+            ui.kv_card("Crossings per colour", [(c, f"{v['forward']} {names[0]}, {v['backward']} {names[1]}")
+                                                for c, v in sorted(counter.by_colour.items())])
+    d1, d2, d3 = st.columns(3)
+    d1.download_button("Download processed video (MP4)", out_path.read_bytes(), file_name=f"{prefix}_result.mp4",
+                       mime="video/mp4", key=f"{prefix}_dlvid")
+    d2.download_button("Download detections per frame (CSV)", pd.DataFrame(rows).to_csv(index=False).encode(),
+                       file_name=f"{prefix}_frames.csv", mime="text/csv", key=f"{prefix}_dlframes",
+                       disabled=not rows)
+    if counter is not None:
+        ev_df = pd.DataFrame(counter.events, columns=["frame", "track_id", "colour", "label", "direction"])
+        d3.download_button("Download line crossings (CSV)", ev_df.to_csv(index=False).encode(),
+                           file_name=f"{prefix}_crossings.csv", mime="text/csv", key=f"{prefix}_dlcross")
 
 
-def run_live_webcam(process, prefix, max_side):
+def run_live_webcam(process, prefix, max_side, line=None):
     """Live webcam loop on the computer running Streamlit, with FPS overlay and LIVE status."""
     run = st.toggle("Start live webcam", key=f"{prefix}_live")
     if not run:
@@ -285,7 +341,7 @@ def run_live_webcam(process, prefix, max_side):
         st.error("No camera was found on the computer running this app.")
         return
     ui.live_indicator()
-    holder, fpsc = st.empty(), FPSCounter()
+    holder, fpsc, counter, n = st.empty(), FPSCounter(), None, 0
     try:
         while True:
             ok, frame = cap.read()
@@ -296,7 +352,14 @@ def run_live_webcam(process, prefix, max_side):
                 st.warning("The camera stopped sending frames.")
                 break
             frame = resize_keep_aspect(frame, max_side)
-            holder.image(bgr_to_rgb(ui.draw_fps(process(frame), fpsc.tick())), width="stretch")
+            out, dets = process(frame)
+            if line:
+                if counter is None:
+                    counter = LineCounter(*line_points(frame.shape, *line))
+                counter.update(dets, n)
+                counter.draw(out, direction_names(line[0]))
+            holder.image(bgr_to_rgb(ui.draw_fps(out, fpsc.tick())), width="stretch")
+            n += 1
             time.sleep(0.001)
     finally:
         cap.release()

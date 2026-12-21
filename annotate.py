@@ -15,17 +15,23 @@ method against these labels with precision, recall and F1.
 
 Usage (needs a screen, like the HSV tuner):
     python annotate.py sample_images/desk.jpg          # label one photo
-    python annotate.py sample_images/*.jpg             # label several, one after another
+    python annotate.py "my_photos/*.jpg"               # label several, one after another
+    python annotate.py sample_images/desk.jpg --redo   # label a photo again
+
+Photos that already have labels are skipped (unless --redo). A photo from
+another folder is first copied into sample_images/, where the evaluation looks.
 
 In the window: drag a box, press SPACE or ENTER to keep it, drag the next one,
 and press ESC when all objects are boxed. Then type each object's colour (and
-an optional name) in the terminal. Copy the photo into sample_images/ first.
+an optional name) in the terminal.
 """
 
 from __future__ import annotations
 
 import argparse
+import glob
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -73,9 +79,24 @@ def annotate(image_path: str | Path, max_window: int = 900) -> Path | None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Draw boxes and colours on photos for the evaluation")
-    ap.add_argument("images", nargs="+", help="photo(s) to label")
+    ap.add_argument("images", nargs="+", help="photo(s) to label; patterns like my_photos/*.jpg are allowed")
+    ap.add_argument("--redo", action="store_true", help="label photos again even if they already have labels")
     args = ap.parse_args()
-    if not all(Path(p).exists() for p in args.images):
-        sys.exit("Some files do not exist.")
-    for p in args.images:
+    paths = []
+    for pattern in args.images:  # the Windows shell does not expand *.jpg, so we do it here
+        paths += sorted(glob.glob(pattern)) or [pattern]
+    missing = [p for p in paths if not Path(p).exists()]
+    if missing:
+        sys.exit(f"These files do not exist: {', '.join(missing)}")
+    for p in paths:
+        p = Path(p)
+        if p.resolve().parent != SAMPLE_DIR.resolve():  # the evaluation reads photos from sample_images/
+            target = SAMPLE_DIR / p.name
+            if not target.exists():
+                shutil.copy(p, target)
+                print(f"Copied {p.name} to sample_images/")
+            p = target
+        if label_path(p).exists() and not args.redo:
+            print(f"{p.name}: already labelled, skipped (use --redo to label it again)")
+            continue
         annotate(p)

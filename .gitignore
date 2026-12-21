@@ -38,3 +38,6 @@ datasets/
 !models/*.pt
 models/*.onnx
 *.onnx
+
+# Your original photos before labelling (annotate.py copies them into sample_images/)
+my_photos/

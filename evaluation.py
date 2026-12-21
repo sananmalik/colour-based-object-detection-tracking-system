@@ -555,29 +555,53 @@ def load_labelled_photos(max_side: int = 640) -> list[tuple[str, np.ndarray, lis
     return out
 
 
-def run_real_labelled(include_yolo: bool = True, iou_thr: float = 0.5) -> pd.DataFrame:
+def run_real_labelled(include_yolo: bool = True, iou_thr: float = 0.5,
+                      return_confusion: bool = False) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
     """Precision / recall / F1 on hand-labelled photos (IoU >= iou_thr AND correct colour).
 
     Also reports recall with the colour ignored ('found'), which separates
-    'did not find the object' from 'found it but named the colour wrongly'."""
+    'did not find the object' from 'found it but named the colour wrongly',
+    and the mean IoU of the objects found (how tight the boxes are).
+    With return_confusion=True also returns (method, true, predicted, count)
+    rows; an object that was not found at all has predicted = "missed".
+    """
     methods = {"HSV threshold": _classical_real, "HSV + enhancement": _classical_real_enh,
                "HSV adaptive": _classical_real_adaptive}
     if include_yolo:
         methods.update({"YOLOv8n + K-Means": detect_yolo, "YOLOv8n + K-Means (LAB naming)": _yolo_lab})
     photos = load_labelled_photos()
-    rows = []
+    rows, confusion = [], {}
     for name, fn in methods.items():
         tp = fp = fn_ = found = n_gt = 0
+        ious = []
         for _, img, gt in photos:
             dets = fn(img)
             a, b, c, _ = match(dets, gt, iou_thr)
             tp, fp, fn_ = tp + a, fp + b, fn_ + c
-            found += match(dets, gt, iou_thr, check_colour=False)[0]
+            found_n, _, _, pairs = match(dets, gt, iou_thr, check_colour=False)
+            found += found_n
             n_gt += len(gt)
+            hit = set()
+            for i, j in pairs:
+                ious.append(iou(dets[i]["bbox"], gt[j]["bbox"]))
+                key = (name, gt[j]["colour"], dets[i].get("colour", "?"))
+                confusion[key] = confusion.get(key, 0) + 1
+                hit.add(j)
+            for j, g in enumerate(gt):
+                if j not in hit:
+                    key = (name, g["colour"], "missed")
+                    confusion[key] = confusion.get(key, 0) + 1
         p, r, f = prf(tp, fp, fn_)
         rows.append({"method": name, "photos": len(photos), "objects": n_gt, "precision": p, "recall": r, "f1": f,
-                     "found_ignoring_colour": found / n_gt if n_gt else np.nan})
-    return pd.DataFrame(rows)
+                     "found_ignoring_colour": found / n_gt if n_gt else np.nan,
+                     "mean_iou": float(np.mean(ious)) if ious else np.nan})
+    df = pd.DataFrame(rows)
+    if return_confusion:
+        conf = pd.DataFrame([{"method": m, "true": t, "predicted": p_, "count": n}
+                             for (m, t, p_), n in confusion.items()],
+                            columns=["method", "true", "predicted", "count"])
+        return df, conf
+    return df
 
 
 # ===========================================================================
@@ -587,7 +611,8 @@ TRACK_COLOURS = ["red", "green", "blue", "yellow"]  # few colours -> same-colour
 
 
 def make_tracking_sequence(seed: int, n_frames: int = 120, width: int = 640, height: int = 480,
-                           n_objects: int = 6, occluder: bool = True) -> tuple[list[np.ndarray], list[list[dict]]]:
+                           n_objects: int = 6, occluder: bool = True,
+                           centres: list | None = None) -> tuple[list[np.ndarray], list[list[dict]]]:
     """Synthetic video with known identities.
 
     Balls move in straight lines and bounce off the borders. A grey vertical
@@ -596,6 +621,8 @@ def make_tracking_sequence(seed: int, n_frames: int = 120, width: int = 640, hei
     Returns (frames, ground_truth) where ground_truth[t] is a list of
     {"id", "bbox" (x, y, w, h) of the VISIBLE part, "colour"} for objects that
     are at least 50 % visible in frame t.
+    If `centres` (a list) is given, the true centre of every object in every
+    frame, hidden or not, is appended to it: centres[t] = [{"id", "centroid", "colour"}].
     """
     rng = np.random.default_rng(seed)
     bg = rng.integers(170, 235, (height // 16, width // 16, 3), dtype=np.uint8)
@@ -634,6 +661,8 @@ def make_tracking_sequence(seed: int, n_frames: int = 120, width: int = 640, hei
             if vis.sum() >= 0.5 * full.sum():
                 gt.append({"id": o["id"], "bbox": cv2.boundingRect(vis.astype(np.uint8)), "colour": o["colour"]})
         # objects drawn later cover earlier ones; ground truth ignores that rare case
+        if centres is not None:
+            centres.append([{"track_id": o["id"], "centroid": (o["x"], o["y"]), "colour": o["colour"]} for o in objs])
         frames.append(frame)
         gts.append(gt)
     return frames, gts
@@ -738,6 +767,119 @@ def run_tracking(n_sequences: int = 5, n_frames: int = 120, seed: int = 500,
         rows.append({"method": name, "MOTA": 1 - (totals["fn"] + totals["fp"] + totals["idsw"]) / totals["n"],
                      "ID switches": totals["idsw"], "missed": totals["fn"], "false positives": totals["fp"],
                      "ground-truth objects": totals["n"], "fps": n_done / elapsed})
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# Noise robustness: which filter to apply BEFORE detection?
+# ===========================================================================
+NOISE_LEVELS = {"Gaussian noise": [10, 25, 40, 60], "Salt-and-pepper noise": [0.05, 0.20, 0.40, 0.60]}
+PRE_FILTERS = {
+    "No filter": lambda img: img,
+    "Gaussian 5x5": lambda img: cp.gaussian_filter(img, 5),
+    "Median 5x5": lambda img: cp.median_filter(img, 5),
+    "Bilateral (d = 9)": lambda img: cp.bilateral_filter(img, 9, 75, 75),
+}
+
+
+def run_noise_filters(n_images: int = 20, seed: int = 100) -> pd.DataFrame:
+    """F1 of the HSV detector on noisy scenes with each pre-filter.
+
+    The detector's own 5x5 blur is switched OFF (blur_ksize=1), so the
+    pre-filter is the only smoothing and the filters can be compared fairly.
+    Also reports PSNR (filtered vs clean image) and the filter time in ms.
+    """
+    scenes = [make_scene(seed + i) for i in range(n_images)]
+    rows = []
+    for noise, levels in NOISE_LEVELS.items():
+        for level in levels:
+            noisy = [(cp.add_gaussian_noise(img, level, seed=i) if noise == "Gaussian noise"
+                      else cp.add_salt_pepper_noise(img, level, seed=i), img, gt)
+                     for i, (img, gt) in enumerate(scenes)]
+            for fname, filt in PRE_FILTERS.items():
+                tp = fp = fn = 0
+                psnrs, ms = [], 0.0
+                for img_noisy, clean, gt in noisy:
+                    t0 = time.perf_counter()
+                    filtered = filt(img_noisy)
+                    ms += (time.perf_counter() - t0) * 1000
+                    psnrs.append(cp.psnr(clean, filtered))
+                    dets = cd.detect_colours(filtered, colours=list(SCENE_COLOURS), blur_ksize=1)[0]
+                    a, b, c, _ = match(dets, gt)
+                    tp, fp, fn = tp + a, fp + b, fn + c
+                p, r, f = prf(tp, fp, fn)
+                rows.append({"noise": noise, "level": level, "filter": fname, "precision": p, "recall": r,
+                             "f1": f, "psnr_db": float(np.mean(psnrs)), "filter_ms": ms / len(noisy)})
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# Time per pipeline stage
+# ===========================================================================
+def run_stage_timing(n_images: int = 20, include_yolo: bool = True, seed: int = 100) -> pd.DataFrame:
+    """Mean time (ms) of every stage of each pipeline on 640x480 scenes.
+
+    Classical stages come from detect_colours(timings=...); YOLO stages come
+    from Ultralytics' own measurement (res.speed) plus our K-Means time.
+    """
+    scenes = [make_scene(seed + i)[0] for i in range(n_images)]
+    pipelines = {"Classical (6 colours)": lambda img, t: cd.detect_colours(img, colours=list(SCENE_COLOURS),
+                                                                           timings=t),
+                 "Classical improved": lambda img, t: cd.detect_colours(img, colours=list(SCENE_COLOURS),
+                                                                        adaptive=True, clutter_filter=True,
+                                                                        timings=t)}
+    if include_yolo:
+        det = get_yolo(640)
+        det.detect(scenes[0])  # warm-up: the first call is always slower
+        pipelines["YOLOv8n 640 + K-Means"] = lambda img, t: det.detect(img, timings=t)
+    rows = []
+    for name, run in pipelines.items():
+        sums = {}
+        for img in scenes:
+            t = {}
+            run(img, t)
+            for stage, ms in t.items():
+                sums[stage] = sums.get(stage, 0.0) + ms
+        rows += [{"pipeline": name, "stage": s, "ms": v / len(scenes)} for s, v in sums.items()]
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# Line-crossing counter (counting.py)
+# ===========================================================================
+def run_line_counting(n_sequences: int = 5, n_frames: int = 120, seed: int = 500, positions=(0.25, 0.5),
+                      include_yolo: bool = True) -> pd.DataFrame:
+    """How well each tracker counts balls crossing a vertical line.
+
+    True count: the same LineCounter applied to the TRUE centres of the balls
+    (known from the generator, also while hidden behind the bar).
+    Counted: the LineCounter applied to the tracker's output.
+    Errors come from identity switches (one ball counted twice) and from
+    balls that are lost while they cross (not counted). The line at 50 % is
+    often close to the grey bar, so balls may cross it while hidden.
+    """
+    from counting import LineCounter, line_points
+    seqs = []
+    for k in range(n_sequences):
+        centres = []
+        frames, _ = make_tracking_sequence(seed + k, n_frames, centres=centres)
+        seqs.append((frames, centres))
+    rows = []
+    for name, factory in tracking_methods(include_yolo).items():
+        for pos in positions:
+            true_n = counted = abs_err = 0
+            for frames, centres in seqs:
+                a, b = line_points(frames[0].shape, "vertical", pos)
+                truth, pred = LineCounter(a, b), LineCounter(a, b)
+                step = factory()
+                for t, f in enumerate(frames):
+                    truth.update(centres[t], t)
+                    pred.update([dict(o) for o in step(f)], t)
+                n_true, n_pred = sum(truth.totals.values()), sum(pred.totals.values())
+                true_n, counted, abs_err = true_n + n_true, counted + n_pred, abs_err + abs(n_pred - n_true)
+            rows.append({"method": name, "line position": f"{int(pos * 100)} %", "true crossings": true_n,
+                         "counted": counted, "absolute error": abs_err,
+                         "error %": 100 * abs_err / max(true_n, 1)})
     return pd.DataFrame(rows)
 
 

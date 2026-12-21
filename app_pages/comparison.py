@@ -132,7 +132,7 @@ def render(inp):
             st.error(f"YOLOv8 could not be loaded: {e}")
         if ydet is not None:
             with st.spinner("Running YOLOv8 detection"):
-                yd, y_ms = yolo_detect_cached(img, 640, 0.35)
+                yd, y_ms, _ = yolo_detect_cached(img, 640, 0.35)
             ui.image_card(ui.draw_boxes(img, ui.yolo_items(yd)), "YOLOv8", "YOLOv8n with K-Means colour")
             ui.metric_row([("Objects", len(yd)), ("Time", f"{y_ms:.1f}", "ms"),
                            ("FPS", f"{1000 / max(y_ms, 1e-3):.0f}")])
@@ -234,11 +234,52 @@ def render(inp):
             lab = pd.read_csv(res / "real_labelled.csv")
             names = {"precision": "Precision", "recall": "Recall", "f1": "F1",
                      "found_ignoring_colour": "Found (any colour)"}
+            if "mean_iou" in lab:
+                names["mean_iou"] = "Mean IoU"
             cols = list(names.values())
             ui.html_table([{"Method": r["method"], "Photos": int(r["photos"]), "Objects": int(r["objects"]),
                             **{n: f"{r[c]:.2f}" for c, n in names.items()}} for _, r in lab.iterrows()],
                           ["Method", "Photos", "Objects"] + cols, numeric=("Photos", "Objects", *cols),
                           title="Hand-labelled real photos (label more with annotate.py)")
+        if (res / "real_confusion.csv").exists():
+            rc = pd.read_csv(res / "real_confusion.csv")
+            if len(rc):
+                with ui.card_container():
+                    rc_method = st.selectbox("Method", list(dict.fromkeys(rc["method"])), key="rc_method")
+                    t = rc[rc["method"] == rc_method].pivot_table(index="true", columns="predicted", values="count",
+                                                                  aggfunc="sum", fill_value=0)
+                    t = t[sorted(c for c in t.columns if c != "missed") + [c for c in t.columns if c == "missed"]]
+                    ui.show_fig(ui.heatmap_fig(t, "Real photos: true vs predicted colour (counts; missed = not "
+                                                  "found)", "Predicted colour", "True colour", height=340))
+
+        ui.section_header("Noise, counting and time per stage", "Which filter to use before detection, how well "
+                                                                "the line counter counts, and where the time goes.")
+        if (res / "noise_filters.csv").exists():
+            noise = pd.read_csv(res / "noise_filters.csv")
+            n1, n2 = st.columns(2, gap="large")
+            colours = {"No filter": "#9aa0a6", "Gaussian 5x5": "#00D4FF", "Median 5x5": "#f47230",
+                       "Bilateral (d = 9)": "#00b894"}
+            for col, (kind, part) in zip((n1, n2), noise.groupby("noise", sort=False)):
+                fig = go.Figure([go.Scatter(x=part[part["filter"] == f]["level"], y=part[part["filter"] == f]["f1"],
+                                            mode="lines+markers", name=f, line=dict(color=c))
+                                 for f, c in colours.items()])
+                ui.style_fig(fig, 300, f"{kind}: F1 with each filter before detection",
+                             "noise level", "F1")
+                with col, ui.card_container():
+                    ui.show_fig(fig)
+        s1, s2 = st.columns(2, gap="large")
+        if (res / "line_counting.csv").exists():
+            lc = pd.read_csv(res / "line_counting.csv")
+            ui.html_table([{"Method": r["method"], "Line": r["line position"], "True": int(r["true crossings"]),
+                            "Counted": int(r["counted"]), "Error %": f"{r['error %']:.0f}"} for _, r in lc.iterrows()],
+                          ["Method", "Line", "True", "Counted", "Error %"], numeric=("True", "Counted", "Error %"),
+                          title="Line-crossing counter (true vs counted crossings)", target=s1)
+        if (res / "stage_timing.csv").exists():
+            stg = pd.read_csv(res / "stage_timing.csv")
+            ui.html_table([{"Pipeline": r["pipeline"], "Stage": r["stage"], "ms": f"{r['ms']:.2f}"}
+                           for _, r in stg.iterrows()], ["Pipeline", "Stage", "ms"], numeric=("ms",),
+                          title="Time per stage (ms per 640 x 480 image)", target=s2)
+
         md = res / "results_table.md"
         if md.exists():
             st.download_button("Download results tables (Markdown)", md.read_text(), "results_table.md", key="dl_md")

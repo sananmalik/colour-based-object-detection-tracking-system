@@ -73,6 +73,14 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 - Test result: 3 balls over 150 frames gave exactly **3 IDs**, with no ID switches.
 - It is simple and fast, but it can mix up IDs when two same-coloured objects cross. Kalman-filter or SORT/DeepSORT trackers are the upgrade (future work).
 
+### 6b. Line-crossing counter (`counting.py`)
+- A line is drawn across the video (vertical or horizontal, position set in the app).
+- For every tracked object we compute on which **side** of the line its centroid lies, with the sign of the 2-D cross product: `(B.x - A.x)(P.y - A.y) - (B.y - A.y)(P.x - A.x)`.
+- When the side of the **same track ID** changes between two frames, the object has crossed the line. The new sign gives the direction (for a vertical line: left to right or right to left).
+- Each track is counted **at most once per direction**, so an object that wobbles on the line is not counted again and again.
+- Counting needs track IDs. Without them we cannot know that the object left of the line in one frame is the same object right of it in the next frame.
+- The counts per colour and every crossing (frame, track ID, colour, direction) can be downloaded as CSV.
+
 ## B) Deep-learning approach
 
 ### 7. YOLOv8n (`YOLODetector`)

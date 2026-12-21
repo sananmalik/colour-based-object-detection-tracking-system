@@ -12,7 +12,7 @@ import streamlit as st
 import classical_detection as cd
 import evaluation as ev
 import ui_components as ui
-from app_common import download_png, hue_strip, results_panel, run_live_webcam, run_video_loop
+from app_common import download_png, hue_strip, line_settings, results_panel, run_live_webcam, run_video_loop
 from tracking import make_tracker
 from utils import bgr_to_rgb
 
@@ -103,24 +103,33 @@ def classical_settings():
     return cfg
 
 
-def run_classical(frame, cfg, tracker=None):
-    """Detect objects with the classical pipeline. Returns (detections, masks)."""
+def run_classical(frame, cfg, tracker=None, timings=None):
+    """Detect objects with the classical pipeline. Returns (detections, masks).
+    timings: optional dict that receives the time of each stage in ms."""
+    t0 = time.perf_counter()
     src = ev.enhance_for_detection(frame) if cfg["enhance"] else frame
+    if timings is not None and cfg["enhance"]:
+        timings["Enhancement"] = (time.perf_counter() - t0) * 1000
     if cfg["mode"] == "Custom HSV range":
         lower, upper = list(cfg["lower"]), list(cfg["upper"])
         if cfg["adaptive"]:
             lower[1], lower[2] = cd.adaptive_sv(cd.preprocess(src, cfg["blur"]))
-        dets, raw, cleaned = cd.detect_custom_range(src, lower, upper, cfg["blur"], cfg["kernel"], cfg["min_area"])
+        dets, raw, cleaned = cd.detect_custom_range(src, lower, upper, cfg["blur"], cfg["kernel"], cfg["min_area"],
+                                                    timings=timings)
         for d in dets:
             d["label"] = d["shape"].capitalize() if cfg["shapes"] else "Object"
         masks = {"raw": raw, "cleaned": cleaned}
     else:
         dets, masks = cd.detect_colours(src, cfg["colours"], cfg["s_min"], cfg["v_min"], cfg["blur"], cfg["kernel"],
-                                        cfg["min_area"], adaptive=cfg["adaptive"], clutter_filter=cfg["clutter"])
+                                        cfg["min_area"], adaptive=cfg["adaptive"], clutter_filter=cfg["clutter"],
+                                        timings=timings)
         for o in dets:
             o["label"] = f"{o['colour'].capitalize()} {o['shape']}" if cfg["shapes"] else o["colour"].capitalize()
     if cfg["mode"] == "Custom HSV range" and cfg["clutter"]:
+        t0 = time.perf_counter()
         dets = cd.filter_clutter(dets, src)
+        if timings is not None:
+            timings["Clutter filter"] = (time.perf_counter() - t0) * 1000
     if tracker is not None:
         tracker.update(dets)
     return dets, masks
@@ -150,17 +159,20 @@ def render(inp):
 
     ui.page_header("Colour Detection", "Classical pipeline: HSV thresholding, morphological cleaning, contour "
                                        "analysis and tracking.")
+    stages = {}  # time of each stage in ms, filled in by run_classical
     t0 = time.perf_counter()
-    dets, masks = run_classical(img, cfg)
-    ms = (time.perf_counter() - t0) * 1000
+    dets, masks = run_classical(img, cfg, timings=stages)
+    t1 = time.perf_counter()
     annotated = ui.draw_boxes(img, ui.classical_items(dets))
+    stages["Drawing"] = (time.perf_counter() - t1) * 1000
+    ms = (t1 - t0) * 1000
 
     left, right = st.columns([3, 2], gap="large")
     with left:
         ui.image_card(annotated, "Detection results", input_caption)
         download_png(annotated, "colour_detection.png", "dl_cl")
     with right:
-        results_panel(dets, ms, "classical")
+        results_panel(dets, ms, "classical", stages)
 
     ui.section_header("Pick a colour", "Click an object in the image to set a custom HSV range around its "
                                        "colour. The detection mode switches to Custom HSV range.")
@@ -217,13 +229,14 @@ def render(inp):
             d, _ = run_classical(frame, cfg, tracker)
             out = ui.draw_boxes(frame, ui.classical_items(d))
             tracker.draw_trails(out)
-            return out
+            return out, d
+        line = line_settings("cl")
         if source == "Video":
             if st.button("Process video with tracking", key="cl_video"):
                 tracker = new_tracker(cfg)
                 with st.spinner("Processing video"):
-                    run_video_loop(lambda f: process(f, tracker), video_path, "classical", max_frames, max_side)
+                    run_video_loop(lambda f: process(f, tracker), video_path, "classical", max_frames, max_side, line)
         else:
             st.caption("Select Video as the input source to process a video file.")
         live_tracker = new_tracker(cfg)
-        run_live_webcam(lambda f: process(f, live_tracker), "cl", max_side)
+        run_live_webcam(lambda f: process(f, live_tracker), "cl", max_side, line)

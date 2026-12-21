@@ -273,42 +273,67 @@ def adaptive_sv(hsv: np.ndarray, v_ratio: float = 0.25, s_ratio: float = 0.60) -
 # ===========================================================================
 def detect_colours(img_bgr: np.ndarray, colours: list[str] | None = None, s_min: int | None = None,
                    v_min: int | None = None, blur_ksize: int = 5, morph_ksize: int = 5, min_area: int = 500,
-                   adaptive: bool = False, clutter_filter: bool | dict = False) -> tuple[list[dict], dict]:
+                   adaptive: bool = False, clutter_filter: bool | dict = False,
+                   timings: dict | None = None) -> tuple[list[dict], dict]:
     """Detect objects of every requested colour.
 
     adaptive       : derive S_min / V_min from the image (overrides s_min / v_min)
     clutter_filter : True (default thresholds) or a dict of filter_clutter() arguments
+    timings        : optional dict; if given, the time of each stage in ms is written into it
 
     Returns (detections, masks):
       detections : list of dicts (find_objects fields + "colour" + "label")
       masks      : {colour: cleaned binary mask}  (for visualisation)
     """
     colours = list(COLOUR_RANGES) if colours is None else colours
+    clock = time.perf_counter
+    t0 = clock()
     hsv = preprocess(img_bgr, blur_ksize)
     if adaptive:
         s_min, v_min = adaptive_sv(hsv)
+    t_pre = clock() - t0
+    t_thr = t_morph = t_cont = 0.0  # summed over all colours
     detections, masks = [], {}
     for colour in colours:
-        mask = clean_mask(colour_mask(hsv, colour, s_min, v_min), morph_ksize)
+        a = clock()
+        raw = colour_mask(hsv, colour, s_min, v_min)
+        b = clock()
+        mask = clean_mask(raw, morph_ksize)
+        c = clock()
         masks[colour] = mask
         for obj in find_objects(mask, min_area):
             obj["colour"] = colour
             obj["label"] = f"{colour.capitalize()} {obj['shape'].capitalize()}"
             detections.append(obj)
+        t_thr, t_morph, t_cont = t_thr + (b - a), t_morph + (c - b), t_cont + (clock() - c)
+    t1 = clock()
     if clutter_filter:
         params = clutter_filter if isinstance(clutter_filter, dict) else CLUTTER_DEFAULTS
         detections = filter_clutter(detections, img_bgr, **params)
+    if timings is not None:
+        timings.update({"Blur + HSV conversion": t_pre * 1000, "Thresholding": t_thr * 1000,
+                        "Morphology": t_morph * 1000, "Contours + shape": t_cont * 1000,
+                        "Clutter filter": (clock() - t1) * 1000})
     return detections, masks
 
 
 def detect_custom_range(img_bgr: np.ndarray, lower: tuple, upper: tuple, blur_ksize: int = 5,
-                        morph_ksize: int = 5, min_area: int = 500) -> tuple[list[dict], np.ndarray, np.ndarray]:
+                        morph_ksize: int = 5, min_area: int = 500,
+                        timings: dict | None = None) -> tuple[list[dict], np.ndarray, np.ndarray]:
     """Detection with a user-chosen HSV range (used by the sliders/trackbars).
-    Returns (detections, raw_mask, cleaned_mask)."""
+    Returns (detections, raw_mask, cleaned_mask). timings: as in detect_colours."""
+    clock = time.perf_counter
+    t0 = clock()
     hsv = preprocess(img_bgr, blur_ksize)
+    t1 = clock()
     raw = threshold_hsv(hsv, lower, upper)
+    t2 = clock()
     cleaned = clean_mask(raw, morph_ksize)
+    t3 = clock()
     dets = find_objects(cleaned, min_area)
+    if timings is not None:
+        timings.update({"Blur + HSV conversion": (t1 - t0) * 1000, "Thresholding": (t2 - t1) * 1000,
+                        "Morphology": (t3 - t2) * 1000, "Contours + shape": (clock() - t3) * 1000})
     for d in dets:
         d["colour"] = "custom"
         d["label"] = d["shape"].capitalize()

@@ -63,13 +63,16 @@ These numbers come from our test machine. Accuracy numbers are deterministic, bu
 ## Project structure
 
 ```
-├── app.py                    # Part 4 - Streamlit GUI (7 pages)
+├── app.py                    # Part 4 - Streamlit GUI: sidebar, input image, page selection
+├── app_common.py             # GUI parts shared by pages: model loading, results panel, video/webcam loops
+├── app_pages/                # one file per GUI page (home, colour_spaces, enhancement, colour_detection, ...)
 ├── ui_components.py          # reusable GUI parts: cards, tables, charts, bounding boxes
 ├── styles.py                 # GUI stylesheet (dark theme)
 ├── colour_processing.py      # Part 1 - colour spaces, histograms, enhancement, filters, from-scratch code
 ├── classical_detection.py    # Part 2A - HSV detection, morphology, contours, shapes, tracking
 ├── yolo_detection.py         # Part 2B - YOLOv8n + K-Means dominant colour + colour filter
 ├── tracking.py               # Kalman-filter multi-object tracker (Hungarian assignment)
+├── counting.py               # line-crossing counter (uses the track IDs)
 ├── evaluation.py             # Part 3 - test scenes, conditions, metrics, tracking, ablation, FPS
 ├── utils.py                  # shared helpers (I/O, threaded camera, HSV/LAB colour naming, test data)
 ├── train_custom_yolo.py      # fine-tunes YOLOv8n on synthetic shape scenes -> models/
@@ -151,9 +154,9 @@ The app uses a dark theme. The **sidebar** has the page navigation and the setti
 | Home | Project overview, summary figures (colour spaces, algorithms, average FPS, objects detected) and the processing pipeline. |
 | Colour Spaces | RGB, HSV, LAB, YCrCb and Gray channels with one-line explanations, interactive histograms, and RGB vs V-channel equalization with the hue-shift metric. Compare our from-scratch code with OpenCV. |
 | Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian, median and bilateral filters (with PSNR), pseudo-colouring. A before/after slider (or side-by-side view), brightness histogram and download button. |
-| Colour Detection | Preset colours or a custom HSV range, **click on the image to pick a colour**, adaptive S/V thresholds, clutter filter, morphology and area settings, Kalman or centroid tracker, **save/load settings as JSON**, a results panel with **CSV download**, masks, a morphology explorer, and video or live-webcam tracking with motion trails. |
-| YOLO Detection | COCO or our fine-tuned model; HSV or CIELAB colour naming; optional ONNX Runtime; confidence, input size and k settings; colour and class filters; video and live webcam with ByteTrack or Kalman tracking and "run YOLO every N frames". |
-| Comparison | Classical DIP and YOLOv8 side by side on the current image, a lighting test, and the Part 3 evaluation: F1 with error bars, confusion matrices, ablation, colour naming, tracking (MOTA), speed and the labelled-photo results. |
+| Colour Detection | Preset colours or a custom HSV range, **click on the image to pick a colour**, adaptive S/V thresholds, clutter filter, morphology and area settings, Kalman or centroid tracker, **save/load settings as JSON**, a results panel with **time per stage** and **CSV download**, masks, a morphology explorer, and video or live-webcam tracking with motion trails, an optional **line-crossing counter**, and downloads of the processed video (MP4), the detections of every frame (CSV) and the line crossings (CSV). |
+| YOLO Detection | COCO or our fine-tuned model; HSV or CIELAB colour naming; optional ONNX Runtime; confidence, input size and k settings; colour and class filters; time per stage (pre-processing, network, NMS, K-Means); video and live webcam with ByteTrack or Kalman tracking, "run YOLO every N frames", the line-crossing counter and the same MP4 and CSV downloads. |
+| Comparison | Classical DIP and YOLOv8 side by side on the current image, a lighting test, and the Part 3 evaluation: F1 with error bars, confusion matrices, ablation, colour naming, tracking (MOTA), speed, the labelled-photo results (with mean IoU and a confusion matrix), the noise / pre-filter test, the line-counter accuracy and the time per stage. |
 | About | Team, course details, library versions and the list of implemented algorithms. |
 
 Charts are interactive (Plotly): hover to see values. The before/after slider is plain HTML and JavaScript inside the app, so it works offline.
@@ -220,10 +223,14 @@ Re-train the fine-tuned model (generates 480 synthetic images in `datasets/`, ab
 ```bash
 python train_custom_yolo.py
 ```
-Label your own photos so they are included in the evaluation (draw boxes with the mouse, then type each object's colour in the terminal):
+**Real test set.** The real-photo results are only meaningful with 20–30 labelled photos. To build the set:
+1. Take 20–30 photos with a phone of everyday objects with clear colours (fruit, mugs, balls, bottles, toys, stationery). Vary the scene: indoor and outdoor light, a dim room, a busy background, several objects per photo.
+2. Put them in one folder, for example `my_photos/` (JPG or PNG).
+3. Label them. Drag a box around every coloured object, press SPACE to keep it, ESC when done, then type each colour in the terminal. The photos are copied into `sample_images/`, and photos that already have labels are skipped:
 ```bash
-python annotate.py sample_images/my_photo.jpg
+python annotate.py "my_photos/*.jpg"
 ```
+4. Run `python run_part3_demo.py`. Table 7 then reports precision, recall, F1 and mean IoU for the classical and YOLO methods on your photos, and `27_real_confusion.png` shows which colours are confused.
 
 ### Tests
 ```bash

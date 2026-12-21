@@ -152,7 +152,9 @@ class YOLODetector:
         self.naming = naming
         self.class_names = self.model.names  # {0: 'person', 1: 'bicycle', ...}
 
-    def _to_dets(self, res, img_bgr: np.ndarray, with_colour: bool, k: int) -> list[dict]:
+    def _to_dets(self, res, img_bgr: np.ndarray, with_colour: bool, k: int,
+                 timings: dict | None = None) -> list[dict]:
+        t0 = time.perf_counter()
         dets = []
         ids = res.boxes.id.int().tolist() if res.boxes.id is not None else [None] * len(res.boxes)
         for box, tid in zip(res.boxes, ids):
@@ -170,18 +172,24 @@ class YOLODetector:
             else:
                 d["label"] = cls_name.capitalize()
             dets.append(d)
+        if timings is not None:  # Ultralytics measures its own three stages in res.speed (ms)
+            timings.update({"Pre-processing (resize, normalise)": res.speed["preprocess"],
+                            "Network (inference)": res.speed["inference"],
+                            "Post-processing (NMS)": res.speed["postprocess"],
+                            "K-Means colour": (time.perf_counter() - t0) * 1000})
         return dets
 
     def detect(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
-               classes: list[int] | None = None) -> list[dict]:
+               classes: list[int] | None = None, timings: dict | None = None) -> list[dict]:
         """Run YOLO on one BGR image.
 
         Returns a list of dicts: class_name, conf, bbox (x1, y1, x2, y2),
         centroid, and (if with_colour) colour, colour_bgr, colour_share, label.
+        timings: optional dict that receives the time of each stage in ms.
         """
         res = self.model.predict(img_bgr, conf=self.conf, imgsz=self.imgsz, device="cpu",
                                  classes=classes, verbose=False)[0]
-        return self._to_dets(res, img_bgr, with_colour, k)
+        return self._to_dets(res, img_bgr, with_colour, k, timings)
 
     def track(self, img_bgr: np.ndarray, with_colour: bool = True, k: int = 3,
               classes: list[int] | None = None, tracker: str = "bytetrack.yaml") -> list[dict]:

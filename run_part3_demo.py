@@ -12,6 +12,9 @@ Runs all PART 3 experiments from evaluation.py and writes to outputs/part3/:
                   21 colour confusion matrices
                   22 ablation study           23 tracking (MOTA, ID switches)
                   24 colour naming HSV vs LAB
+                  25 noise: filter before detection   26 time per pipeline stage
+                  27 colour confusion on the hand-labelled real photos
+  More CSV files  noise_filters.csv, line_counting.csv, stage_timing.csv, real_confusion.csv
 
 Usage
     python run_part3_demo.py           # full run (~10-15 min on a laptop CPU)
@@ -282,6 +285,67 @@ def fig_naming(naming):
     _save(fig, "24_colour_naming.png")
 
 
+FILTER_COLOURS = {"No filter": "#666666", "Gaussian 5x5": "#257de0", "Median 5x5": "#f47230",
+                  "Bilateral (d = 9)": "#00b894"}
+
+
+def fig_noise(noise):
+    """Figure 25: F1 against noise level for each filter applied before detection."""
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.2), sharey=True)
+    for ax, (kind, part) in zip(axes, noise.groupby("noise", sort=False)):
+        for f, col in FILTER_COLOURS.items():
+            rows = part[part["filter"] == f]
+            ax.plot(rows["level"], rows["f1"], "o-", color=col, label=f, linewidth=2)
+        ax.set_title(kind)
+        ax.set_xlabel("sigma" if kind.startswith("Gaussian") else "fraction of pixels")
+        ax.set_ylim(-0.02, 1.05)
+    axes[0].set_ylabel("F1 (HSV detector, its own blur switched off)")
+    axes[1].legend(loc="lower left")
+    fig.suptitle("Noise robustness: which filter to apply before colour detection", fontsize=12)
+    fig.tight_layout()
+    _save(fig, "25_noise_filters.png")
+
+
+def fig_stage_timing(stages):
+    """Figure 26: time of every stage of each pipeline (ms per 640x480 image)."""
+    pipes = list(stages["pipeline"].unique())
+    fig, axes = plt.subplots(1, len(pipes), figsize=(5 * len(pipes), 3.2))
+    for ax, p in zip(np.atleast_1d(axes), pipes):
+        part = stages[stages["pipeline"] == p]
+        y = np.arange(len(part))[::-1]
+        ax.barh(y, part["ms"], color="#257de0", height=0.6)
+        for yi, v in zip(y, part["ms"]):
+            ax.text(v, yi, f" {v:.2f}", va="center", fontsize=8, color=TEXT)
+        ax.set_yticks(y, part["stage"])
+        ax.set_xlim(0, part["ms"].max() * 1.3 + 0.1)
+        ax.set_xlabel("ms per image")
+        ax.set_title(f"{p} (total {part['ms'].sum():.1f} ms)")
+        ax.grid(axis="x", color=GRID)
+        ax.grid(axis="y", visible=False)
+    fig.tight_layout()
+    _save(fig, "26_stage_timing.png")
+
+
+def fig_real_confusion(conf, methods):
+    """Figure 27: colour confusion (counts) on the hand-labelled real photos; 'missed' = not found."""
+    shown = [m for m in methods if m in set(conf["method"])]
+    if not shown:
+        return
+    fig, axes = plt.subplots(1, len(shown), figsize=(4.6 * len(shown), 4))
+    for ax, m in zip(np.atleast_1d(axes), shown):
+        table = conf[conf["method"] == m].pivot_table(index="true", columns="predicted", values="count",
+                                                      aggfunc="sum", fill_value=0)
+        cols = sorted(c for c in table.columns if c != "missed") + (["missed"] if "missed" in table.columns else [])
+        table = table[cols]
+        _heatmap(ax, table, "{:.0f}", vmax=max(table.values.max(), 1))
+        ax.set_title(m)
+        ax.set_xlabel("Predicted colour")
+        ax.set_ylabel("True colour")
+    fig.suptitle("Hand-labelled real photos: true vs predicted colour (counts)", fontsize=12)
+    fig.tight_layout()
+    _save(fig, "27_real_confusion.png")
+
+
 # ---------------------------------------------------------------------------
 def main():
     """Run every Part 3 experiment and save the CSVs, tables and figures."""
@@ -320,8 +384,21 @@ def main():
     fps.to_csv(OUT / "fps.csv", index=False)
 
     print("7) Hand-labelled real photos ...")
-    lab = ev.run_real_labelled(include_yolo=not args.no_yolo)
+    lab, real_conf = ev.run_real_labelled(include_yolo=not args.no_yolo, return_confusion=True)
     lab.to_csv(OUT / "real_labelled.csv", index=False)
+    real_conf.to_csv(OUT / "real_confusion.csv", index=False)
+
+    print("9) Noise: filter before detection ...")
+    noise = ev.run_noise_filters(n_images=10 if args.quick else 20)
+    noise.to_csv(OUT / "noise_filters.csv", index=False)
+
+    print("10) Line-crossing counter ...")
+    count = ev.run_line_counting(n_sequences=n_seq, include_yolo=not args.no_yolo)
+    count.to_csv(OUT / "line_counting.csv", index=False)
+
+    print("11) Time per pipeline stage ...")
+    stages = ev.run_stage_timing(n_images=10 if args.quick else 20, include_yolo=not args.no_yolo)
+    stages.to_csv(OUT / "stage_timing.csv", index=False)
 
     real = None
     if not args.no_yolo:
@@ -341,6 +418,9 @@ def main():
     fig_ablation(abl)
     fig_tracking(trk)
     fig_naming(naming)
+    fig_noise(noise)
+    fig_stage_timing(stages)
+    fig_real_confusion(real_conf, ["HSV threshold", "HSV adaptive", "YOLOv8n + K-Means"])
 
     # ---- markdown tables ------------------------------------------------------
     order = list(acc["condition"].unique())
@@ -369,6 +449,18 @@ def main():
         md += ["\n## Table 8: Robustness on real photos (bus.jpg, zidane.jpg, fruits.jpg)\n",
                ev.df_to_markdown(real[["condition", "method", "reference_objects", "kept_%", "same_colour_%"]],
                                  "{:.0f}")]
+    noise_t = noise.pivot_table(index=["noise", "level"], columns="filter", values="f1", sort=False)
+    noise_t = noise_t[list(ev.PRE_FILTERS)].reset_index()
+    psnr_t = noise.pivot_table(index=["noise", "level"], columns="filter", values="psnr_db", sort=False)
+    psnr_t = psnr_t[list(ev.PRE_FILTERS)].reset_index()
+    md += ["\n## Table 9: Noise robustness - F1 with each filter applied before detection\n",
+           ev.df_to_markdown(noise_t),
+           "\n## Table 10: PSNR of the filtered image against the clean image (dB)\n",
+           ev.df_to_markdown(psnr_t, "{:.1f}"),
+           "\n## Table 11: Line-crossing counter on the tracking videos\n",
+           ev.df_to_markdown(count, "{:.0f}"),
+           "\n## Table 12: Time per pipeline stage (ms per 640x480 image)\n",
+           ev.df_to_markdown(stages, "{:.2f}")]
     (OUT / "results_table.md").write_text("\n".join(md) + "\n")
     print("  saved outputs/part3/results_table.md\n")
     for df in (f1_pm, fps.round(1), trk.round(3), naming.round(0), lab.round(2), abl_t.round(2)):

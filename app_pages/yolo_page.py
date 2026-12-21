@@ -2,11 +2,13 @@
 YOLO Detection page: YOLOv8 with K-Means colour, model options, tracking and frame skipping.
 """
 
+import time
+
 import streamlit as st
 
 import ui_components as ui
 from app_common import (download_png, get_yolo, results_panel, run_live_webcam, run_video_loop, yolo_available,
-                        yolo_detect_cached)
+                        yolo_detect_cached, line_settings)
 from tracking import make_tracker
 from utils import DRAW_COLOURS
 
@@ -53,17 +55,19 @@ def render(inp):
                           "predicts the boxes. N = 2 almost doubles the frame rate.")
 
     with st.spinner("Running YOLOv8 detection"):
-        all_dets, ms = yolo_detect_cached(img, imgsz, conf, models[model_name],
-                                          "lab" if naming.startswith("CIELAB") else "hsv", use_onnx, k)
+        all_dets, ms, stages = yolo_detect_cached(img, imgsz, conf, models[model_name],
+                                                  "lab" if naming.startswith("CIELAB") else "hsv", use_onnx, k)
     dets = filter_detections(all_dets, colours=only_colours or None, classes=only_classes or None)
+    t0 = time.perf_counter()
     annotated = ui.draw_boxes(img, ui.yolo_items(dets))
+    stages = {**stages, "Drawing": (time.perf_counter() - t0) * 1000}
 
     left, right = st.columns([3, 2], gap="large")
     with left:
         ui.image_card(annotated, "Detection results", f"{len(dets)} of {len(all_dets)} detections shown")
         download_png(annotated, "yolo_detection.png", "dl_yolo")
     with right:
-        results_panel(dets, ms, "yolo")
+        results_panel(dets, ms, "yolo", stages)
         if not dets:
             ui.note("No objects match. The COCO model recognises 80 everyday classes (person, car, bottle and "
                     "others); the fine-tuned model recognises the four shapes.")
@@ -90,12 +94,16 @@ def render(inp):
 
             def process(frame):
                 d = filter_detections(step(frame), colours=only_colours or None, classes=only_classes or None)
-                return ui.draw_boxes(frame, ui.yolo_items(d))
+                return ui.draw_boxes(frame, ui.yolo_items(d)), d
             return process
+        line = line_settings("y")
+        if line and track_mode == "None" and every == 1:
+            ui.note("Line counting needs track IDs: choose ByteTrack or Kalman filter under Video and webcam.")
+            line = None
         if source == "Video":
             if st.button("Process video with YOLO", key="y_video"):
                 with st.spinner("Processing video"):
-                    run_video_loop(make_process(), video_path, "yolo", max_frames, max_side)
+                    run_video_loop(make_process(), video_path, "yolo", max_frames, max_side, line)
         else:
             st.caption("Select Video as the input source to process a video file.")
-        run_live_webcam(make_process(), "y", max_side)
+        run_live_webcam(make_process(), "y", max_side, line)
