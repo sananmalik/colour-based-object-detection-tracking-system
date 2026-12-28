@@ -38,7 +38,7 @@ TMP = HERE / "_build"
 
 TITLE = "Smart Colour-Based Object Detection and Tracking System"
 SUBTITLE = "using Classical Digital Image Processing and Deep Learning"
-TEAM = ["Naveed Ahmed", "Muhammad Zeeshan", "Sanan Malik"]
+TEAM = [("Naveed Ahmed", "2024-UAM-1844"), ("Muhammad Zeeshan", "2024-UAM-1806"), ("Sanan Malik", "2024-UAM-1822")]
 COURSE = "Digital Image Processing"
 CLASS = "CS 5A"
 INSTRUCTOR = "Sir Sehryar Ahmad Khan"
@@ -82,22 +82,34 @@ figcaption { font-size: 10pt; margin-top: 5pt; text-align: center; padding: 0 12
 .refs li { text-align: left; margin-bottom: 2pt; font-size: 10pt; }
 .keywords { margin-top: 12pt; }
 /* front matter */
-.titlepage { height: 245mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.titlepage .course { font-size: 13pt; letter-spacing: 1.5pt; text-transform: uppercase; color: #444; margin-top: 10mm; }
-.titlepage .rule { width: 60%; border-top: 1.5pt solid #1f3b5c; margin: 10mm 0; }
-.titlepage .title { font-size: 25pt; font-weight: bold; color: #1f3b5c; line-height: 1.2; }
-.titlepage .subtitle { font-size: 15pt; margin-top: 4mm; color: #333; font-style: italic; }
-.titlepage .kind { font-size: 13pt; margin-top: 16mm; }
-.titlepage .label { font-size: 11pt; text-transform: uppercase; letter-spacing: 1pt; color: #555; margin-top: 12mm; }
-.titlepage table { margin-top: 4mm; font-size: 12pt; }
-.titlepage td, .titlepage th { padding: 5pt 14pt; }
-.titlepage td.blank { width: 55mm; }
-.titlepage .who { font-size: 14pt; margin-top: 3mm; }
-.titlepage .bottom { margin-top: auto; font-size: 12pt; line-height: 1.6; }
+@page cover { size: A4; margin: 0; }
+.cover { page: cover; width: 210mm; height: 297mm; position: relative; overflow: hidden; break-after: page;
+         font-family: 'Liberation Sans', 'Segoe UI', Arial, sans-serif; text-align: left;
+         hyphens: none; color: #14263f; }
+.cover .top { position: absolute; inset: 0 0 auto 0; height: 186mm; background: #14263f; color: #fff; }
+.cover .bar { position: absolute; top: 17mm; left: 22mm; right: 22mm; display: flex; justify-content: space-between;
+              font-size: 11pt; color: #c3cfdf; }
+.cover svg { position: absolute; left: 0; top: 34mm; width: 210mm; height: 70mm; }
+.cover .name { position: absolute; left: 22mm; right: 20mm; top: 119mm; }
+.cover .title { font-size: 33pt; line-height: 1.16; font-weight: 700; letter-spacing: -0.3pt; }
+.cover .subtitle { font-size: 14pt; margin-top: 8mm; color: #c3cfdf; }
+.cover .hues { position: absolute; top: 186mm; left: 0; width: 100%; height: 3.5mm; display: flex; }
+.cover .info { position: absolute; left: 22mm; right: 22mm; top: 206mm; display: flex; gap: 16mm; }
+.cover .team { flex: 1.55; } .cover .to { flex: 1; }
+.cover .label { font-size: 10.5pt; color: #5b6b80; margin-bottom: 3mm; }
+.cover .row { display: flex; justify-content: space-between; align-items: baseline; padding: 3.1mm 0;
+              border-bottom: 0.6pt solid #cfd7e2; font-size: 13pt; }
+.cover .row:first-of-type { border-top: 0.6pt solid #cfd7e2; }
+.cover .row b, .cover .who { font-weight: 700; }
+.cover .row span { font-size: 12pt; color: #33455e; font-variant-numeric: tabular-nums; }
+.cover .who { font-size: 14pt; line-height: 1.3; margin-bottom: 8mm; }
+.cover .course { font-size: 12pt; line-height: 1.5; color: #33455e; }
+.cover .date { position: absolute; left: 22mm; right: 22mm; bottom: 17mm; font-size: 11pt; color: #5b6b80; }
 .front h1 { break-before: page; margin-top: 0; }
 .front h1.same { break-before: auto; margin-top: 24pt; }
-.sign { display: flex; justify-content: space-between; margin-top: 28mm; gap: 10mm; }
+.sign { display: flex; justify-content: space-between; margin-top: 24mm; gap: 10mm; }
 .sign div { flex: 1; text-align: center; border-top: 0.8pt solid #333; padding-top: 4pt; font-size: 11pt; }
+.sign small { display: block; font-size: 9.5pt; color: #444; }
 .toc { width: 100%; border: none; font-size: 11.5pt; margin: 0; }
 .toc td { border: none; padding: 1.5pt 0; background: none !important; }
 .toc td.pg { text-align: right; width: 30pt; }
@@ -272,36 +284,69 @@ def find_pages(pdf: Path, needles: list[str]) -> list[int]:
 # ---------------------------------------------------------------------------
 # 2. Front matter
 # ---------------------------------------------------------------------------
+def cover_art() -> str:
+    """Drawing for the cover: objects found by colour, with box, centre point, label and motion trail."""
+    def found(x: float, y: float, w: float, h: float, colour: str, label: str, shape: str,
+              dark: bool = False) -> str:
+        """One detected object (sizes in mm)."""
+        tag = 4 + 1.95 * len(label)
+        return (f'{shape}<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="none" stroke="{colour}" '
+                f'stroke-width="0.7"/>'
+                f'<rect x="{x - 0.35}" y="{y - 6}" width="{tag}" height="6" fill="{colour}"/>'
+                f'<text x="{x + 1.8}" y="{y - 1.8}" font-size="3.7" font-weight="700" '
+                f'fill="{"#14263f" if dark else "#fff"}">{label}</text>'
+                f'<circle cx="{x + w / 2}" cy="{y + h / 2}" r="0.9" fill="#fff"/>')
+
+    trail = "".join(f'<circle cx="{22.5 + 5.6 * i}" cy="{57 - 2.6 * i + 0.09 * i * i}" r="{0.5 + 0.13 * i}" '
+                    f'fill="#e5383b" opacity="{0.25 + 0.09 * i}"/>' for i in range(8))
+    red, yellow, green, blue = "#e5383b", "#ffd23f", "#2fbf71", "#3d8bff"
+    return ('<svg viewBox="0 0 210 70">' + trail
+            + found(66, 18, 30, 30, red, "Red Circle", f'<circle cx="81" cy="33" r="12.5" fill="{red}"/>')
+            + found(110, 34, 24, 24, yellow, "Yellow Square",
+                    f'<rect x="112.5" y="36.5" width="19" height="19" fill="{yellow}"/>', True)
+            + found(150, 14, 38, 34, blue, "Blue Triangle",
+                    f'<path d="M169 17 L185 45 L153 45 Z" fill="{blue}"/>')
+            + found(22, 14, 17, 17, green, "Green Circle",
+                    f'<circle cx="30.5" cy="22.5" r="6.5" fill="{green}"/>', True)
+            + "</svg>")
+
+
 def title_page() -> str:
-    rows = "".join(f'<tr><td>{n}</td><td class="blank"></td></tr>' for n in TEAM)
+    """Cover page. The strip shows the eight hue ranges of config.py, each as wide as its real range."""
+    hues = [("#e5383b", 10), ("#ff8c1a", 12), ("#ffd23f", 13), ("#2fbf71", 51), ("#23c4d8", 9), ("#3d8bff", 34),
+            ("#9b5de5", 32), ("#f46fb0", 9), ("#e5383b", 10)]
+    strip = "".join(f'<div style="flex:{w};background:{c}"></div>' for c, w in hues)
+    rows = "".join(f'<div class="row"><b>{n}</b><span>{roll}</span></div>' for n, roll in TEAM)
     return f"""
-<div class="titlepage">
-  <div class="course">{COURSE} &middot; Semester Project</div>
-  <div class="rule"></div>
-  <div class="title">{TITLE}</div>
-  <div class="subtitle">{SUBTITLE}</div>
-  <div class="kind">Project Report</div>
-  <div class="label">Submitted by</div>
-  <table><thead><tr><th>Name</th><th>Roll Number</th></tr></thead><tbody>{rows}</tbody></table>
-  <div class="label">Submitted to</div>
-  <div class="who">{INSTRUCTOR}</div>
-  <div class="bottom">Class: {CLASS}<br>{DATE}</div>
+<div class="cover">
+  <div class="top">
+    <div class="bar"><span>{COURSE}</span><span>Semester Project Report</span></div>
+    {cover_art()}
+    <div class="name"><div class="title">{TITLE}</div><div class="subtitle">{SUBTITLE}</div></div>
+  </div>
+  <div class="hues">{strip}</div>
+  <div class="info">
+    <div class="team"><div class="label">Submitted by</div>{rows}</div>
+    <div class="to"><div class="label">Submitted to</div><div class="who">{INSTRUCTOR}</div>
+      <div class="label">Course</div><div class="course">{COURSE}<br>Class {CLASS}</div></div>
+  </div>
+  <div class="date">{DATE}</div>
 </div>"""
 
 
 def declaration() -> str:
-    signs = "".join(f"<div>{n}</div>" for n in TEAM)
+    signs = "".join(f"<div>{n}<small>{roll}</small></div>" for n, roll in TEAM)
     return f"""
 <h1 class="plain">Declaration</h1>
 <p>We hereby declare that this project report, <i>{TITLE} {SUBTITLE}</i>, and the software described in it
-are our own work, carried out for the course {COURSE} ({CLASS}) under the supervision of {INSTRUCTOR}.
-Ideas, methods, libraries, data and images taken from other sources are acknowledged in the text and in the
-list of references.</p>
+are our own work. We did this work for the course {COURSE} ({CLASS}) under the supervision of {INSTRUCTOR}.
+Where we used ideas, methods, libraries, data or images from other sources, we say so in the text and in the list
+of references.</p>
 <div class="sign">{signs}</div>
 <h1 class="plain same">Acknowledgement</h1>
-<p>We are grateful to our instructor, {INSTRUCTOR}, for teaching us the methods of digital image processing on
-which this project is built, and for his guidance throughout the semester. We also thank the developers of the
-open-source libraries we used: OpenCV, NumPy, Matplotlib, Pandas, Streamlit, Plotly, Ultralytics YOLO11 and
+<p>We thank our instructor, {INSTRUCTOR}, for teaching us digital image processing and for the guidance we received
+throughout the semester. We also thank the developers of the open-source libraries we used: OpenCV, NumPy,
+Matplotlib, Pandas, Streamlit, Plotly, Ultralytics YOLO11 and
 PyTorch. The sample images come from the OpenCV and Ultralytics projects.</p>"""
 
 
@@ -349,14 +394,14 @@ def main() -> None:
              + '<h1 class="plain">Abstract</h1>' + to_html(abstract_md.strip())
              + contents(headings, h_pages, fig_list, f_pages, tab_list, t_pages))
     front_html = page(f'<div class="front">{front}</div>').replace(
-        '<div class="front">\n<div class="titlepage">', '<div class="front"><div class="titlepage">')
+        '<div class="front">\n<div class="cover">', '<div class="front"><div class="cover">')
     front_pdf = print_pdf(front_html, "front", footer=False)
 
     w = PdfWriter()
     for f in (front_pdf, body_pdf):
         for p in PdfReader(str(f)).pages:
             w.add_page(p)
-    w.add_metadata({"/Title": f"{TITLE} - Project Report", "/Author": ", ".join(TEAM)})
+    w.add_metadata({"/Title": f"{TITLE} - Project Report", "/Author": ", ".join(n for n, _ in TEAM)})
     with open(OUT, "wb") as fh:
         w.write(fh)
     n_front = len(PdfReader(str(front_pdf)).pages)

@@ -417,7 +417,7 @@ What the tests cover:
 
 | Document | Use it for |
 |---|---|
-| [`docs/report/Project_Report.pdf`](docs/report/Project_Report.pdf) | **The project report** to submit (print-ready A4, 18 pages). Source: `project_report.md`; rebuild with `python docs/report/build_report.py` (needs `markdown`, `pypdf` and Node Playwright) |
+| [`docs/report/Project_Report.pdf`](docs/report/Project_Report.pdf) | **The project report** to submit (print-ready A4, 19 pages). Source: `project_report.md`; rebuild with `python docs/report/build_report.py` (needs `markdown`, `pypdf` and Node Playwright) |
 | [`docs/viva_guide.pdf`](docs/viva_guide.pdf) | **Start here.** Everything in one file (31 pages): concepts, results, formulas, 90 questions with answers, demo script, checklist, plus the ten tough questions and the five advanced parts as appendices |
 | [`docs/advanced_parts.md`](docs/advanced_parts.md) | The five most advanced parts, with code, worked examples and limits |
 | [`docs/tough_viva_questions.md`](docs/tough_viva_questions.md) | Ten hard questions an examiner may ask about our results, with follow-ups |
