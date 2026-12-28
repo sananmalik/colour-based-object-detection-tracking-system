@@ -20,7 +20,7 @@ A Part 1 module demonstrates the colour image processing syllabus: colour spaces
 
 ![GUI: colour detection page](docs/screenshots/gui_colour_detection.png)
 
-## ontents
+## Contents
 - [Highlights](#highlights)
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
