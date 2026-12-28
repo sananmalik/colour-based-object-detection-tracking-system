@@ -8,7 +8,7 @@ Kalman tracker,50 %,28,21,7,25.0
 "Kalman, detect every 3rd frame",25 %,25,23,4,16.0
 "Kalman, detect every 3rd frame",50 %,28,18,10,35.714285714285715
 YOLO11n fine-tuned + ByteTrack,25 %,25,22,3,12.0
-YOLO11n fine-tuned + ByteTrack,50 %,28,2,26,92.85714285714286
+YOLO11n fine-tuned + ByteTrack,50 %,28,1,27,96.42857142857143
 YOLO11n fine-tuned + Kalman,25 %,25,22,3,12.0
 YOLO11n fine-tuned + Kalman,50 %,28,9,19,67.85714285714286
 "YOLO11n fine-tuned + Kalman, every 2nd",25 %,25,22,3,12.0

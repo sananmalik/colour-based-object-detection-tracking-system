@@ -70,7 +70,7 @@ def _save(fig: plt.Figure, name: str) -> None:
 
 def grouped_bars(ax: plt.Axes, df: pd.DataFrame, x_col: str, y_col: str, methods: list[str], ylabel: str,
                  ylim: tuple | None = None, err_col: str | None = None,
-                 colours: dict | None = None) -> tuple[np.ndarray, float]:
+                 colours: dict | None = None, legend_cols: int = 6) -> tuple[np.ndarray, float]:
     """Grouped bar chart with a thin white gap between neighbouring bars (optional error bars)."""
     colours = colours or METHOD_COLOURS
     cats = list(dict.fromkeys(df[x_col]))
@@ -90,7 +90,7 @@ def grouped_bars(ax: plt.Axes, df: pd.DataFrame, x_col: str, y_col: str, methods
     ax.set_ylabel(ylabel)
     if ylim:
         ax.set_ylim(*ylim)
-    ax.legend(ncol=min(len(methods), 6), loc="upper center", bbox_to_anchor=(0.5, 1.13))
+    ax.legend(ncol=min(len(methods), legend_cols), loc="lower center", bbox_to_anchor=(0.5, 1.0))
     return x, width
 
 
@@ -127,14 +127,15 @@ def fig_brightness(sweep: pd.DataFrame, colour: pd.DataFrame) -> None:
     else:
         end_label(ax, sweep["G"], "G", "#008a17")
         end_label(ax, sweep["B"], "B", "#257de0")
-    ax.set_title(f"RGB values of a {colour} object: ALL change")
+    article = "an" if colour[0] in "aeiou" else "a"
+    ax.set_title(f"RGB values of {article} {colour} object: ALL change")
     ax.set_ylabel("Mean channel value (0-255)")
 
     ax = axes[1]
     for ch, col in [("H", "#257de0"), ("S", "#f47230"), ("V", "#00b894")]:
         y = sweep[ch] * (2 if ch == "H" else 1)
         end_label(ax, y, "H (deg)" if ch == "H" else ch, col)
-    ax.set_title("HSV values: only V changes, H stays fixed")
+    ax.set_title("HSV values: H stays fixed until a channel clips at 255")
     ax.set_ylabel("Mean channel value")
 
     ax = axes[2]
@@ -209,11 +210,11 @@ def fig_real(real: pd.DataFrame) -> None:
     methods = [m for m in REAL_COLOURS if m in set(real["method"])]
     fig, axes = plt.subplots(1, 2, figsize=(16, 4.6))
     grouped_bars(axes[0], real, "condition", "kept_%", methods, "Objects still detected (%)", (0, 105),
-                 colours=REAL_COLOURS)
-    axes[0].set_title("Real photos: objects kept vs. the normal-light result", pad=32)
+                 colours=REAL_COLOURS, legend_cols=3)
+    axes[0].set_title("Real photos: objects kept vs. the normal-light result", pad=42)
     grouped_bars(axes[1], real, "condition", "same_colour_%", methods, "Same colour label (%)", (0, 105),
-                 colours=REAL_COLOURS)
-    axes[1].set_title("Real photos: colour label unchanged", pad=32)
+                 colours=REAL_COLOURS, legend_cols=3)
+    axes[1].set_title("Real photos: colour label unchanged", pad=42)
     fig.tight_layout()
     _save(fig, "20_real_photo_robustness.png")
 
@@ -239,6 +240,7 @@ def fig_confusion(confusion: pd.DataFrame, methods: list[str]) -> None:
     axes = np.atleast_1d(axes)
     for ax, m in zip(axes, shown):
         _heatmap(ax, ev.confusion_matrix(confusion, m))
+        ax.tick_params(axis="x", labelsize=7.5)  # ten colour names must fit next to each other
         ax.set_title(m)
         ax.set_xlabel("Predicted colour")
         ax.set_ylabel("True colour")

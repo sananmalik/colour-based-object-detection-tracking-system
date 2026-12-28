@@ -73,7 +73,7 @@ Each detection gets a colour (from whichever mask found it) and a shape, giving 
 - A track that is unseen for more than 10 frames is deleted.
 - Each track stores its last *N* centroids in a `deque`. Drawing lines between them gives the **motion trail**, which gets thinner for older points.
 - Test result: 3 balls over 150 frames gave exactly **3 IDs**, with no ID switches.
-- It is simple and fast, but it can mix up IDs when two same-coloured objects cross. Kalman-filter or SORT/DeepSORT trackers are the upgrade (future work).
+- It is simple and fast, but it can mix up IDs when two same-coloured objects cross. The Kalman tracker in `tracking.py` is the upgrade: 13 ID switches instead of 30 in the Part 3 test.
 
 ### 6b. Line-crossing counter (`counting.py`)
 - A line is drawn across the video (vertical or horizontal, position set in the app).

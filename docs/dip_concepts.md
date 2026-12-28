@@ -127,6 +127,8 @@ The **largest cluster** is the dominant colour. We wrote it in NumPy (`kmeans_nu
 - Low V: **black**. Low S: **white** or **gray**.
 - Otherwise the hue range decides: red, orange, yellow, green, cyan, blue, purple or pink.
 
+The ranges are the same `COLOUR_RANGES` in `config.py` that the classical detector uses, so both pipelines give a hue the same name. Dark orange (V below 140) is called **brown**.
+
 Code: `utils.hsv_to_colour_name`.
 
 ## I. Evaluation (Part 3)
@@ -165,7 +167,7 @@ Code: `utils.hsv_to_colour_name`.
 
 **48. Hungarian algorithm.** Finds the one-to-one assignment of tracks to detections with the smallest total distance (we use the `lap` library's Jonker–Volgenant version).
 
-**49. ByteTrack.** A tracker built into Ultralytics that also matches **low-confidence** boxes in a second round, so partly hidden objects keep their ID.
+**49. ByteTrack.** A tracker built into Ultralytics that also matches **low-confidence** boxes in a second round, so partly hidden objects keep their track. In our test it gave the highest MOTA (0.89), but more ID switches than the Kalman tracker.
 
 **50. MOTA.** 1 − (missed + false positives + ID switches) ÷ ground-truth objects.
 

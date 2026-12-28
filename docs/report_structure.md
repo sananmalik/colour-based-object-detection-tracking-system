@@ -27,7 +27,7 @@ Cover four things, in this order:
 - 1.1 **Background:** why colour matters (robotics, industrial sorting, traffic, sports analytics), and the lighting problem.
 - 1.2 **Problem statement:** one paragraph.
 - 1.3 **Objectives:** the five numbered objectives (Part 1 to Part 4 plus the comparison).
-- 1.4 **Scope:** CPU-only, 6 colours, COCO classes, synthetic plus real test images.
+- 1.4 **Scope:** CPU-only, 8 preset colours (6 in the test scenes), COCO classes, synthetic plus real test images.
 - 1.5 **Report organisation:** one sentence per chapter.
 
 ## 2. Literature Review (2–3 pages)
@@ -51,7 +51,7 @@ Summarise each topic in 1–2 paragraphs and cite it:
   - 3.3.4 Filtering (Gaussian, median, bilateral; PSNR)
   - 3.3.5 Pseudo-colouring
   - 3.3.6 From-scratch implementations and how they were verified
-- 3.4 **Classical detection and tracking:** pipeline figure (Fig: `08_classical_pipeline.png`), HSV range table, morphology, contours and area filter, moments and centroid, shape classification rules, tracker algorithm (pseudo-code).
+- 3.4 **Classical detection and tracking:** pipeline figure (Fig: `08_classical_pipeline.png`), HSV range table (hue range and S/V minimums of each colour), morphology, contours and area filter, moments and centroid, shape classification rules, tracker algorithm (pseudo-code).
 - 3.5 **Deep-learning detection:** YOLO11n settings (confidence 0.35, input 640, CPU), the dominant-colour algorithm (K-Means pseudo-code, centre crop, chromatic preference) and colour naming rules.
 - 3.6 **Evaluation design:**
   - synthetic scene generator and its ground truth

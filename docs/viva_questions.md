@@ -5,7 +5,7 @@ Answer in 2–4 sentences, and wherever you can, point to a figure or a number f
 ---
 
 **1. Why did you use HSV instead of RGB for colour detection?**
-HSV separates *colour* (H, S) from *brightness* (V). When lighting changes, all three RGB values change together, but hue stays almost the same. Our brightness sweep (`outputs/part3/16_hsv_vs_rgb_brightness.png`) shows a red object's hue stuck at 0° from 0.2× to 2× brightness. The HSV threshold works from 0.3× upward, while the RGB threshold only works from 0.7×. In bright light, RGB detection scored F1 = 0.00 and HSV scored 0.86.
+HSV separates *colour* (H, S) from *brightness* (V). When lighting changes, all three RGB values change together, but hue stays almost the same. Our brightness sweep (`outputs/part3/16_hsv_vs_rgb_brightness.png`) shows that an orange object's hue stays at 34° from 0.2× to 1.1× brightness. The HSV threshold finds it from 0.5× to 1.2×, the RGB threshold only from 0.9× to 1.1×. Above that the red channel clips at 255 and the hue moves towards yellow, so HSV is not perfect in over-exposed images. In bright light, RGB detection scored F1 = 0.00 and HSV scored 0.86.
 
 **2. Why does red need two ranges in HSV?**
 Hue is an angle on a circle, and red sits at 0°/360°. OpenCV stores hue as 0–179, so red pixels have values near **0 and near 179**. We OR two masks together (0–9 and 170–179). In our sliders, if H min > H max, the range "wraps around" automatically.
@@ -38,7 +38,7 @@ With **image moments**. M00 is the area, and the centroid is (M10/M00, M01/M00),
 It was 100 % correct on our synthetic shapes, but it gives meaningless labels on natural objects like fruit.
 
 **9. How does your tracker work, and when does it fail?**
-Each frame, every detection is matched to the nearest existing track of the same colour, within 80 px. Unmatched detections get a new ID, and tracks missing for more than 10 frames are deleted. Each track keeps its recent centroids, and drawing them gives the motion trail. It fails when two same-coloured objects cross or when an object is hidden for a long time. A Kalman filter or SORT/DeepSORT would fix that.
+Each frame, every detection is matched to the nearest existing track of the same colour, within 80 px. Unmatched detections get a new ID, and tracks missing for more than 10 frames are deleted. Each track keeps its recent centroids, and drawing them gives the motion trail. It fails when two same-coloured objects cross or when an object is hidden for a long time. Our Kalman tracker (question 18) fixes most of that: ID switches fell from 30 to 13.
 
 **10. What is YOLO, and why did you choose YOLO11n?**
 YOLO is a single-stage CNN detector: one pass through the network predicts all the boxes and classes, so it is fast. We chose the *nano* version (about 2.6 M parameters, 5.4 MB) because it runs on a laptop CPU, at about 25 FPS at 640 px on our test CPU. YOLO11n replaced YOLOv8n: it is 17 % smaller, just as fast, and its pre-trained model finds more objects. It is pre-trained on COCO's 80 classes, so we didn't need to train it.
@@ -88,10 +88,10 @@ It keeps a **state** (x, y, vx, vy) for each object. Each frame it **predicts** 
 Multiple Object Tracking Accuracy = 1 − (missed + false positives + ID switches) ÷ number of ground-truth objects. It counts both detection errors and identity errors in one number.
 
 **20. How did you fine-tune YOLO?**
-**Transfer learning**: we started from the COCO weights and trained for 25 epochs on 400 synthetic images labelled with our four shapes (YOLO format: class, centre x, centre y, width, height, all normalised). The early layers already detect edges and textures, so a small dataset is enough. Validation mAP@0.5 was 1.00; F1 on cluttered test scenes went from 0.12 (COCO model) to 1.00.
+**Transfer learning**: we started from the COCO weights and trained for 25 epochs on 400 synthetic images labelled with our four shapes (YOLO format: class, centre x, centre y, width, height, all normalised). The early layers already detect edges and textures, so a small dataset is enough. Validation mAP@0.5 was 1.00; F1 on cluttered test scenes went from 0.01 (COCO model) to 1.00.
 
 **21. Why name colours in CIELAB?**
-CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 94 % of objects against 57 % for the HSV rules. In the other conditions the HSV rules were better, because paler colours land nearer the wrong prototype.
+CIELAB is **perceptually uniform**, so the distance between two colours matches how different they look. We name a colour by its nearest prototype, giving lightness L a low weight so that a dark red is still close to red. In low light this was correct for 94 % of objects against 57 % for the HSV rules. It was also slightly better under a colour cast (81 % against 75 %). In the other conditions the HSV rules were better, because paler colours land nearer the wrong prototype.
 
 **22. Did ONNX make YOLO faster?**
 No. On our CPU it was 47.5 ms per frame against 40 ms for PyTorch. Modern PyTorch is already well optimised for CPUs, and our ONNX export uses a fixed 640×640 input. Running YOLO only every 2nd frame (with the Kalman filter predicting in between) gave a real speed-up: 40 instead of 25 FPS.

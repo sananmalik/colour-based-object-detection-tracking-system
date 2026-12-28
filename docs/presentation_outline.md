@@ -23,7 +23,7 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
 ### Slide 3: Colour spaces, and why HSV
 - RGB mixes brightness into all three channels; HSV separates hue from brightness
 - **Visual:** `outputs/part1/01_colour_spaces.png` (crop to the RGB and HSV rows) plus `outputs/part3/16_hsv_vs_rgb_brightness.png`
-- *Say:* "As brightness changes, R, G and B all move, but hue stays at 0°, so HSV keeps detecting while RGB fails."
+- *Say:* "When this orange object gets darker, R, G and B all move, but its hue stays at 34°, so HSV keeps detecting while RGB fails. Only when a channel clips at 255 does the hue move."
 
 ### Slide 4: Colour image processing (Part 1)
 - Equalizing RGB channels separately shifts hue by **about 60°**; equalizing only V shifts it by **0.1°**
@@ -53,9 +53,9 @@ All figures referenced below already exist in `outputs/` or `docs/screenshots/`.
   - HSV vs RGB in bright light: 0.86 vs 0.00
   - Adaptive thresholds: low light 0.32 → 1.00; clutter filter: 0.36 → 0.67
   - Fine-tuned YOLO: 1.00 on clutter (COCO model: 0.01)
-  - Kalman tracker: 13 ID switches vs 30
+  - Kalman tracker: 13 ID switches vs 30; YOLO + ByteTrack: highest MOTA (0.89)
   - Classical ≈150 FPS vs YOLO11n ≈25 FPS on our CPU (ONNX was not faster)
-  - Upgrade YOLOv8n → YOLO11n: 17 % fewer parameters, same speed, COCO F1 0.07 → 0.25, tracking MOTA 0.68 → 0.87
+  - Upgrade YOLOv8n → YOLO11n: 17 % fewer parameters, same speed, COCO F1 0.07 → 0.26, tracking MOTA 0.68 → 0.87
 
 ### Slide 9: GUI demo (Part 4)
 - Streamlit app: 7 pages with a dark dashboard layout, live HSV sliders, lighting simulator, download buttons, webcam and video

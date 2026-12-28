@@ -91,7 +91,7 @@ MOTA is the same because it is dominated by misses and false positives, which co
 ## 2. Adaptive S/V thresholds (`adaptive_sv` in `classical_detection.py`)
 
 ### The problem
-HSV thresholding needs minimum saturation (S_min) and brightness (V_min). Fixed values (S ≥ 70, V ≥ 60) work in normal light. In a dark room every object's V is below 60, so **nothing is detected**: low-light F1 was 0.32.
+HSV thresholding needs minimum saturation (S_min) and brightness (V_min). Each colour has its own fixed values in `config.py` (S 60–100, V 50–100), which work in normal light. At 30 % brightness the V of most objects falls below its limit, so **most objects are missed**: low-light recall was 0.20 and F1 0.32.
 
 ### The idea
 Let the image set its own limits.
@@ -109,8 +109,8 @@ def adaptive_sv(hsv, v_ratio=0.25, s_ratio=0.60):
 ```
 
 ### Worked example
-- **Normal light** (test scene 100): the 90th percentile of V is 240, so V_min = 0.25 × 240 = 60, the same as our fixed value.
-- **Low light** (image at 30 % brightness, test scene 100): the 90th percentile is 77, so V_min = 0.25 × 77 ≈ 19, which is clipped to **20**. With the fixed V_min = 60, most of the darkened objects fall below the limit; with 20 they pass.
+- **Normal light** (test scene 100): the 90th percentile of V is 240, so V_min = 0.25 × 240 = 60, which is within the range of our fixed values (50–100).
+- **Low light** (image at 30 % brightness, test scene 100): the 90th percentile is 77, so V_min = 0.25 × 77 ≈ 19, which is clipped to **20**. With the fixed limits of 50–100, most of the darkened objects are rejected; with 20 they pass.
 
 ### Why a percentile and not the mean?
 The mean depends on how much background there is. A big dark background lowers the mean even when the objects are bright. The 90th percentile measures "how bright is the brightest part of the scene", which follows the lighting, and it ignores the top 10 % so a few specular highlights do not move it.
@@ -220,8 +220,8 @@ Colour naming accuracy when the true box is given (Table 5):
 |---|---|---|
 | Normal | **100 %** | 87 % |
 | Low light | 57 % | **94 %** |
-| Bright light | **81 %** | 59 % |
-| Colour cast | 74 % | **81 %** |
+| Bright light | **86 %** | 59 % |
+| Colour cast | 75 % | **81 %** |
 
 So **neither naming method is best everywhere**. In the dark, hue becomes unreliable (as V and S drop, hue is computed from tiny differences), but LAB still separates colours. In bright light, colours get washed out towards white, and LAB distance then calls pale colours "white" or "gray".
 
@@ -258,7 +258,8 @@ The class names come from the shapes. The **colour still comes from K-Means**, s
 | Normal | 0.56 | **1.00** | 0.97 |
 | Cluttered background | 0.01 | **1.00** | 0.67 |
 | Low light | 0.04 | 0.57 | **1.00** |
-| Colour cast | 0.26 | 0.70 | 0.63 (0.96 with enhancement) |
+| Bright light | 0.49 | **0.88** | 0.86 |
+| Colour cast | 0.26 | 0.71 | 0.63 (0.96 with enhancement) |
 
 On clutter, the network uses *shape and context*, not colour alone, so it ignores same-coloured background patches that fool HSV thresholding.
 
@@ -267,6 +268,6 @@ In low light, the fine-tuned model has precision = recall = 0.57. It finds every
 ### Limits (say these yourself in the viva)
 - The model was trained and tested on the **same kind** of synthetic images (different seeds, same generator). F1 = 1.00 measures learning *this* task, not real-world accuracy.
 - It knows only four shapes. For real objects we use the COCO model.
-- It misses more partly hidden objects than colour thresholding (351 against 136 misses in the tracking test), although its MOTA is the same (0.87) because it makes far fewer false positives.
-- Upgrading from YOLOv8n to YOLO11n did not change the fine-tuned F1 (both 0.86 on average), because the remaining errors are colour-naming errors. It did make the model 17 % smaller and cut tracking misses from 967 to 351.
+- It misses more partly hidden objects than colour thresholding (351 against 136 misses in the tracking test), although its MOTA is the same (0.87) because it makes far fewer false positives. ByteTrack lowers the misses to 266 (MOTA 0.89).
+- Upgrading from YOLOv8n to YOLO11n did not change the fine-tuned F1 (both 0.87 on average), because the remaining errors are colour-naming errors. It did make the model 17 % smaller and cut tracking misses from 967 to 351.
 - The next step is to fine-tune on 50+ real labelled photos, which `annotate.py` can produce.

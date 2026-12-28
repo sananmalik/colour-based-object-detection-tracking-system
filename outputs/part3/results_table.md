@@ -2,15 +2,17 @@
 
 Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 objects per run in the normal set). Values are mean +- standard deviation over the 3 runs.
 
+Speed values (ms and fps in Tables 2, 6, 12 and 14) were measured earlier on an Intel Xeon CPU at 2.30 GHz and were not measured again when the accuracy tables were updated.
+
 ## Table 1: F1 score by condition
 
 | condition | RGB threshold | HSV threshold | HSV + enhancement | HSV improved | YOLO11n + K-Means | YOLO11n fine-tuned |
 |---|---|---|---|---|---|---|
 | normal | 0.82 +- 0.01 | 1.00 +- 0.00 | 1.00 +- 0.00 | 0.97 +- 0.01 | 0.56 +- 0.02 | 1.00 +- 0.00 |
 | low light | 0.00 +- 0.00 | 0.32 +- 0.01 | 0.68 +- 0.01 | 1.00 +- 0.00 | 0.04 +- 0.02 | 0.57 +- 0.02 |
-| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.45 +- 0.02 | 0.82 +- 0.02 |
+| bright light | 0.00 +- 0.00 | 0.86 +- 0.02 | 0.84 +- 0.01 | 0.86 +- 0.01 | 0.49 +- 0.01 | 0.88 +- 0.02 |
 | shadow | 0.37 +- 0.03 | 0.96 +- 0.01 | 0.95 +- 0.01 | 0.97 +- 0.01 | 0.49 +- 0.03 | 0.94 +- 0.01 |
-| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.26 +- 0.00 | 0.70 +- 0.05 |
+| colour cast | 0.60 +- 0.03 | 0.68 +- 0.04 | 0.96 +- 0.01 | 0.63 +- 0.02 | 0.26 +- 0.00 | 0.71 +- 0.05 |
 | noise | 0.83 +- 0.01 | 1.00 +- 0.00 | 0.88 +- 0.01 | 0.96 +- 0.01 | 0.03 +- 0.01 | 0.97 +- 0.01 |
 | cluttered background | 0.30 +- 0.01 | 0.36 +- 0.01 | 0.34 +- 0.00 | 0.67 +- 0.02 | 0.01 +- 0.00 | 1.00 +- 0.00 |
 
@@ -50,8 +52,8 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | bright light | HSV threshold | 0.86 | 0.85 | 0.86 | 0.02 | 0.99 |
 | bright light | HSV + enhancement | 0.84 | 0.84 | 0.84 | 0.01 | 0.99 |
 | bright light | HSV improved | 0.86 | 0.86 | 0.86 | 0.01 | 0.99 |
-| bright light | YOLO11n + K-Means | 0.79 | 0.32 | 0.45 | 0.02 | - |
-| bright light | YOLO11n fine-tuned | 0.82 | 0.82 | 0.82 | 0.02 | 1.00 |
+| bright light | YOLO11n + K-Means | 0.86 | 0.35 | 0.49 | 0.01 | - |
+| bright light | YOLO11n fine-tuned | 0.88 | 0.88 | 0.88 | 0.02 | 1.00 |
 | shadow | RGB threshold | 0.30 | 0.48 | 0.37 | 0.03 | 0.94 |
 | shadow | HSV threshold | 0.98 | 0.93 | 0.96 | 0.01 | 0.98 |
 | shadow | HSV + enhancement | 0.97 | 0.93 | 0.95 | 0.01 | 0.96 |
@@ -63,7 +65,7 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | colour cast | HSV + enhancement | 0.95 | 0.96 | 0.96 | 0.01 | 1.00 |
 | colour cast | HSV improved | 0.69 | 0.58 | 0.63 | 0.02 | 1.00 |
 | colour cast | YOLO11n + K-Means | 0.71 | 0.16 | 0.26 | 0.00 | - |
-| colour cast | YOLO11n fine-tuned | 0.70 | 0.70 | 0.70 | 0.05 | 1.00 |
+| colour cast | YOLO11n fine-tuned | 0.71 | 0.71 | 0.71 | 0.05 | 1.00 |
 | noise | RGB threshold | 0.75 | 0.94 | 0.83 | 0.01 | 0.96 |
 | noise | HSV threshold | 1.00 | 1.00 | 1.00 | 0.00 | 0.96 |
 | noise | HSV + enhancement | 0.88 | 0.88 | 0.88 | 0.01 | 0.90 |
@@ -97,9 +99,9 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 |---|---|---|---|
 | normal | 100 | 87 | 233 |
 | low light | 57 | 94 | 233 |
-| bright light | 81 | 59 | 233 |
+| bright light | 86 | 59 | 233 |
 | shadow | 93 | 90 | 233 |
-| colour cast | 74 | 81 | 233 |
+| colour cast | 75 | 81 | 233 |
 | noise | 98 | 87 | 233 |
 | cluttered background | 100 | 91 | 222 |
 
@@ -111,7 +113,7 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | Kalman tracker | 0.87 | 13 | 136 | 251 | 3150 | 209.28 |
 | Kalman, detect every 2nd frame | 0.85 | 20 | 141 | 322 | 3150 | 422.93 |
 | Kalman, detect every 3rd frame | 0.81 | 21 | 167 | 419 | 3150 | 467.89 |
-| YOLO11n fine-tuned + ByteTrack | 0.85 | 36 | 390 | 34 | 3150 | 28.34 |
+| YOLO11n fine-tuned + ByteTrack | 0.89 | 35 | 266 | 37 | 3150 | 28.34 |
 | YOLO11n fine-tuned + Kalman | 0.87 | 28 | 351 | 41 | 3150 | 31.15 |
 | YOLO11n fine-tuned + Kalman, every 2nd | 0.88 | 29 | 258 | 102 | 3150 | 58.51 |
 
@@ -121,7 +123,7 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 |---|---|---|---|---|---|---|---|
 | HSV threshold | 1 | 7 | 0.67 | 0.57 | 0.62 | 0.57 | 0.73 |
 | HSV + enhancement | 1 | 7 | 0.29 | 0.29 | 0.29 | 0.29 | 0.80 |
-| HSV adaptive | 1 | 7 | 0.43 | 0.43 | 0.43 | 0.43 | 0.71 |
+| HSV adaptive | 1 | 7 | 0.38 | 0.43 | 0.40 | 0.43 | 0.71 |
 | YOLO11n + K-Means | 1 | 7 | 0.75 | 0.43 | 0.55 | 0.57 | 0.89 |
 | YOLO11n + K-Means (LAB naming) | 1 | 7 | 0.50 | 0.29 | 0.36 | 0.57 | 0.89 |
 
@@ -131,27 +133,27 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 |---|---|---|---|---|
 | low light | HSV threshold | 19 | 0 | - |
 | low light | HSV + enhancement | 12 | 8 | 100 |
-| low light | HSV adaptive | 28 | 54 | 100 |
+| low light | HSV adaptive | 29 | 52 | 100 |
 | low light | YOLO11n + K-Means | 12 | 67 | 50 |
 | low light | YOLO11n + K-Means (LAB naming) | 12 | 67 | 62 |
 | bright light | HSV threshold | 19 | 42 | 100 |
 | bright light | HSV + enhancement | 12 | 67 | 88 |
-| bright light | HSV adaptive | 28 | 68 | 100 |
+| bright light | HSV adaptive | 29 | 69 | 100 |
 | bright light | YOLO11n + K-Means | 12 | 92 | 36 |
 | bright light | YOLO11n + K-Means (LAB naming) | 12 | 92 | 27 |
 | shadow | HSV threshold | 19 | 89 | 100 |
 | shadow | HSV + enhancement | 12 | 92 | 100 |
-| shadow | HSV adaptive | 28 | 93 | 100 |
+| shadow | HSV adaptive | 29 | 93 | 100 |
 | shadow | YOLO11n + K-Means | 12 | 100 | 92 |
 | shadow | YOLO11n + K-Means (LAB naming) | 12 | 100 | 75 |
 | colour cast | HSV threshold | 19 | 21 | 100 |
 | colour cast | HSV + enhancement | 12 | 92 | 100 |
-| colour cast | HSV adaptive | 28 | 14 | 75 |
+| colour cast | HSV adaptive | 29 | 14 | 75 |
 | colour cast | YOLO11n + K-Means | 12 | 100 | 42 |
 | colour cast | YOLO11n + K-Means (LAB naming) | 12 | 100 | 50 |
 | noise | HSV threshold | 19 | 58 | 100 |
 | noise | HSV + enhancement | 12 | 58 | 100 |
-| noise | HSV adaptive | 28 | 57 | 100 |
+| noise | HSV adaptive | 29 | 55 | 100 |
 | noise | YOLO11n + K-Means | 12 | 58 | 71 |
 | noise | YOLO11n + K-Means (LAB naming) | 12 | 58 | 57 |
 
@@ -194,7 +196,7 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | Kalman, detect every 3rd frame | 25 % | 25 | 23 | 4 | 16 |
 | Kalman, detect every 3rd frame | 50 % | 28 | 18 | 10 | 36 |
 | YOLO11n fine-tuned + ByteTrack | 25 % | 25 | 22 | 3 | 12 |
-| YOLO11n fine-tuned + ByteTrack | 50 % | 28 | 2 | 26 | 93 |
+| YOLO11n fine-tuned + ByteTrack | 50 % | 28 | 1 | 27 | 96 |
 | YOLO11n fine-tuned + Kalman | 25 % | 25 | 22 | 3 | 12 |
 | YOLO11n fine-tuned + Kalman | 50 % | 28 | 9 | 19 | 68 |
 | YOLO11n fine-tuned + Kalman, every 2nd | 25 % | 25 | 22 | 3 | 12 |
@@ -224,9 +226,9 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 |---|---|---|---|---|
 | normal | 0.12 | 0.55 | 1.00 | 1.00 |
 | low light | 0.01 | 0.04 | 0.55 | 0.55 |
-| bright light | 0.13 | 0.44 | 0.81 | 0.81 |
+| bright light | 0.13 | 0.48 | 0.86 | 0.86 |
 | shadow | 0.09 | 0.46 | 0.93 | 0.93 |
-| colour cast | 0.03 | 0.26 | 0.74 | 0.74 |
+| colour cast | 0.03 | 0.26 | 0.75 | 0.75 |
 | noise | 0.00 | 0.03 | 0.98 | 0.98 |
 | cluttered background | 0.13 | 0.01 | 1.00 | 1.00 |
 
@@ -235,6 +237,6 @@ Synthetic test sets: 3 independent runs x 40 scenes per condition (about 223 obj
 | model | parameters_M | input_px | ms_per_frame | fps | mean_f1 | real_photo_objects |
 |---|---|---|---|---|---|---|
 | YOLOv8n (COCO) | 3.16 | 640 | 43.31 | 23.09 | 0.07 | 8.00 |
-| YOLO11n (COCO) | 2.62 | 640 | 43.01 | 23.25 | 0.25 | 12.00 |
-| YOLOv8n fine-tuned | 3.14 | 416 | 41.15 | 24.30 | 0.86 | - |
-| YOLO11n fine-tuned | 2.61 | 416 | 37.36 | 26.77 | 0.86 | - |
+| YOLO11n (COCO) | 2.62 | 640 | 43.01 | 23.25 | 0.26 | 12.00 |
+| YOLOv8n fine-tuned | 3.14 | 416 | 41.15 | 24.30 | 0.87 | - |
+| YOLO11n fine-tuned | 2.61 | 416 | 37.36 | 26.77 | 0.87 | - |

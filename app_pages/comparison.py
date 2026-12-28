@@ -126,7 +126,7 @@ def render(inp: dict) -> None:
         c1, c2 = st.columns(2, gap="large")
         with c1:
             t0 = time.perf_counter()
-            cl = cd.detect_colours(img, min_area=800)[0]
+            cl = cd.detect_colours(img)[0]
             cl_ms = (time.perf_counter() - t0) * 1000
             ui.image_card(ui.draw_boxes(img, ui.classical_items(cl)), "Classical DIP", "HSV thresholding")
             ui.metric_row([("Objects", len(cl)), ("Time", f"{cl_ms:.1f}", "ms"),
@@ -154,10 +154,9 @@ def render(inp: dict) -> None:
             with st.spinner("Running all methods under each lighting condition"):
                 for cond, fn in ev.CONDITIONS.items():
                     im = fn(img, np.random.default_rng(0))
-                    r = {"Condition": cond, "HSV threshold": len(cd.detect_colours(im, min_area=800)[0]),
-                         "HSV + enhancement": len(cd.detect_colours(ev.enhance_for_detection(im), min_area=800)[0]),
-                         "HSV improved": len(cd.detect_colours(im, min_area=800, adaptive=True,
-                                                               clutter_filter=True)[0])}
+                    r = {"Condition": cond, "HSV threshold": len(cd.detect_colours(im)[0]),
+                         "HSV + enhancement": len(cd.detect_colours(ev.enhance_for_detection(im))[0]),
+                         "HSV improved": len(cd.detect_colours(im, adaptive=True, clutter_filter=True)[0])}
                     if ydet is not None:
                         r["YOLO11n + K-Means"] = len(yolo_detect_cached(im, 640, 0.35)[0])
                     rows.append(r)

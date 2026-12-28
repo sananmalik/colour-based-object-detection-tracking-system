@@ -19,7 +19,7 @@ def render(inp: dict) -> None:
     input_caption = inp["caption"]
     ui.page_header("Overview", "A system that detects, labels, counts and tracks objects by colour using two "
                                "approaches, and compares them under different conditions.")
-    dets, ms = time_function(lambda: cd.detect_colours(img, min_area=800)[0], repeats=5)
+    dets, ms = time_function(lambda: cd.detect_colours(img)[0], repeats=5)
     ui.metric_row([
         ("Colour spaces covered", len(cp.CHANNEL_INFO), "", "RGB, HSV, LAB, YCrCb, Gray"),
         ("Algorithms implemented", len(ALGORITHMS), "", "listed on the About page"),

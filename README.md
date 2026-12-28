@@ -44,7 +44,7 @@ A Part 1 module demonstrates the colour image processing syllabus: colour spaces
 - **From-scratch NumPy code**, checked against OpenCV by automated tests: grayscale, HSV, histogram equalization, pseudo-colour and K-Means.
 - **Fast on a CPU:** the classical detector is about 6× faster than YOLO11n at 640 px (about 150 against 25 FPS on our 2.3 GHz test CPU).
 - **Usable:** a Streamlit GUI with webcam and video tracking, a line-crossing counter, CSV and MP4 downloads, and clear error messages.
-- **Engineered:** one settings file (`config.py`), logging, type hints and docstrings, 105 pytest tests and GitHub Actions CI.
+- **Engineered:** one settings file (`config.py`), logging, type hints and docstrings, 121 pytest tests and GitHub Actions CI.
 
 ---
 
@@ -98,19 +98,19 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 |---|---|---|---|---|---|---|
 | normal | 0.82 | 1.00 | 1.00 | 0.97 | 0.56 | 1.00 |
 | low light | 0.00 | 0.32 | 0.68 | **1.00** | 0.04 | 0.57 |
-| bright light | 0.00 | **0.86** | 0.84 | **0.86** | 0.45 | 0.82 |
+| bright light | 0.00 | 0.86 | 0.84 | 0.86 | 0.49 | **0.88** |
 | shadow | 0.37 | 0.96 | 0.95 | **0.97** | 0.49 | 0.94 |
-| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.26 | 0.70 |
+| colour cast | 0.60 | 0.68 | **0.96** | 0.63 | 0.26 | 0.71 |
 | noise | 0.83 | **1.00** | 0.88 | 0.96 | 0.03 | 0.97 |
 | cluttered background | 0.30 | 0.36 | 0.34 | 0.67 | 0.01 | **1.00** |
 
-"HSV improved" = adaptive S/V thresholds + clutter filter. "YOLO fine-tuned" was trained on synthetic scenes of the same kind (different seeds), so its scores are optimistic.
+"HSV improved" = adaptive S/V thresholds + clutter filter. "YOLO fine-tuned" was trained on synthetic scenes of the same kind (different seeds), so its scores are optimistic. In bright light the best three methods (0.86–0.88) differ by no more than the run-to-run variation.
 
-**Tracking** (5 synthetic videos with an occluder): the Kalman tracker has **13 identity switches against 30** for the original centroid tracker, at the same MOTA (0.87). Running detection every 2nd frame doubles the speed for 0.02 MOTA. The fine-tuned YOLO11n with the Kalman tracker reaches the same MOTA (0.87; 0.88 when it detects every 2nd frame).
+**Tracking** (5 synthetic videos with an occluder): the Kalman tracker has **13 identity switches against 30** for the original centroid tracker, at the same MOTA (0.87). Running detection every 2nd frame doubles the speed for 0.02 MOTA. The fine-tuned YOLO11n with the Kalman tracker reaches the same MOTA (0.87; 0.88 when it detects every 2nd frame). With ByteTrack it has the highest MOTA (0.89), because low-confidence boxes keep partly hidden balls, but also the most identity switches (35).
 
-**Colour naming** given the true box: CIELAB distance is correct for 94 % of objects in low light, against 57 % for the HSV rules. In the other conditions the HSV rules are better.
+**Colour naming** given the true box: CIELAB distance is correct for 94 % of objects in low light, against 57 % for the HSV rules. It is also a little better under a colour cast (81 % against 75 %). In the other conditions the HSV rules are better, for example 86 % against 59 % in bright light.
 
-**Speed on CPU (640×480):**
+**Speed on CPU (640×480)**, measured on an Intel Xeon at 2.3 GHz:
 
 | Method | FPS |
 |---|---|
@@ -126,13 +126,13 @@ All results are reproducible with `python run_part3_demo.py`. The full tables ar
 
 | Model | Parameters | ms / frame (640 px) | Mean F1 (COCO model) | Mean F1 (fine-tuned) | Tracking MOTA (fine-tuned + Kalman) |
 |---|---|---|---|---|---|
-| YOLOv8n | 3.16 M | 43.3 | 0.07 | 0.86 | 0.68 |
-| **YOLO11n** | **2.62 M** | 43.0 | **0.25** | 0.86 | **0.87** |
+| YOLOv8n | 3.16 M | 43.3 | 0.07 | 0.87 | 0.68 |
+| **YOLO11n** | **2.62 M** | 43.0 | **0.26** | 0.87 | **0.87** |
 
 YOLO11n is 17 % smaller at the same speed, its COCO model finds far more objects, and the fine-tuned model loses far fewer partly hidden balls. After fine-tuning both give the same F1, because their remaining errors come from colour naming, which is the same for both.
 
 **Main findings:**
-- **HSV is far more robust to lighting than RGB.** Hue stays constant when brightness changes; RGB values do not.
+- **HSV is far more robust to lighting than RGB.** Hue stays constant when an object gets darker; RGB values do not. Only over-exposure moves the hue, because a channel clips at 255.
 - **Each improvement fixes one condition:** adaptive thresholds fix low light, the clutter filter doubles F1 on clutter, enhancement fixes colour casts. The ablation study shows that combining all of them is not best everywhere.
 - **Fine-tuning makes YOLO the best method on cluttered scenes** (COCO model 0.01 → fine-tuned 1.00), but it still misses some partly hidden objects.
 - **ONNX Runtime was not faster than PyTorch on our CPU**; skipping frames was.
@@ -141,7 +141,7 @@ YOLO11n is 17 % smaller at the same speed, its COCO model finds far more objects
 - **In YOLO, the network takes about 85 % of the time;** our K-Means colour step adds about 1 ms per box.
 - **Only one real photo is hand-labelled so far**, so the real-photo accuracy numbers are only indicative.
 
-These numbers come from our test machine. Accuracy numbers are deterministic, but FPS depends on your computer.
+Accuracy numbers are deterministic: the test scenes are seeded, so you get the same values. FPS depends on your computer. The speed values above come from the Xeon CPU and were not measured again when the accuracy tables were last updated.
 
 ---
 
@@ -160,6 +160,8 @@ Each part is explained step by step, with code, a worked example and its limits,
 ---
 
 ## Screenshots
+
+The screenshots were taken on a busy laptop, so the times they show are higher than in the speed table above.
 
 | Home | Colour Spaces |
 |---|---|
@@ -262,7 +264,7 @@ streamlit run app.py
 Then open the link it prints (normally <http://localhost:8501>).
 
 The app uses a dark theme. The **sidebar** has the page navigation and the settings, grouped in sections that open and close:
-- **Input source:** sample image, uploaded image, webcam snapshot or video.
+- **Input source:** sample image, uploaded image, webcam snapshot (the camera picture opens large in the main area) or video.
 - **Image size and lighting:** maximum image side (for speed) and a simulated lighting condition (low light, bright light, shadow, colour cast or noise).
 - Settings for the current page, such as detection mode, morphology or YOLO confidence.
 
@@ -271,14 +273,14 @@ The app uses a dark theme. The **sidebar** has the page navigation and the setti
 | Home | Project overview, summary figures (colour spaces, algorithms, average FPS, objects detected) and the processing pipeline. |
 | Colour Spaces | RGB, HSV, LAB, YCrCb and Gray channels with one-line explanations, interactive histograms, and RGB vs V-channel equalization with the hue-shift metric. Compare our from-scratch code with OpenCV. |
 | Enhancement | Gamma, contrast stretching, CLAHE, Gray-World, Gaussian, median and bilateral filters (with PSNR), pseudo-colouring. A before/after slider (or side-by-side view), brightness histogram and download button. |
-| Colour Detection | Preset colours or a custom HSV range, **click on the image to pick a colour**, adaptive S/V thresholds, clutter filter, morphology and area settings, Kalman or centroid tracker, **save/load settings as JSON**, a results panel with **time per stage** and **CSV download**, masks, a morphology explorer, and video or live-webcam tracking with motion trails, an optional **line-crossing counter**, and downloads of the processed video (MP4), the detections of every frame (CSV) and the line crossings (CSV). |
+| Colour Detection | Eight preset colours (red, orange, yellow, green, cyan, blue, purple, pink), each with its own saturation and brightness minimums, which you can also **set by hand**; or a custom HSV range. **Click on the image to pick a colour**. Adaptive S/V thresholds, clutter filter, morphology and area settings, Kalman or centroid tracker, **save/load settings as JSON**, a results panel with **time per stage** and **CSV download**, masks, a morphology explorer, and video or live-webcam tracking with motion trails, an optional **line-crossing counter**, and downloads of the processed video (MP4), the detections of every frame (CSV) and the line crossings (CSV). |
 | YOLO Detection | COCO or our fine-tuned model; HSV or CIELAB colour naming; optional ONNX Runtime; confidence, input size and k settings; colour and class filters; time per stage (pre-processing, network, NMS, K-Means); video and live webcam with ByteTrack or Kalman tracking, "run YOLO every N frames", the line-crossing counter and the same MP4 and CSV downloads. |
 | Comparison | Classical DIP and YOLO11 side by side on the current image, a lighting test, and the Part 3 evaluation: F1 with error bars, confusion matrices, ablation, colour naming, tracking (MOTA), speed, the labelled-photo results (with mean IoU and a confusion matrix), the noise / pre-filter test, the line-counter accuracy and the time per stage. |
 | About | Team, course details, library versions and the list of implemented algorithms. |
 
 Charts are interactive (Plotly): hover to see values. The before/after slider is plain HTML and JavaScript inside the app, so it works offline.
 
-The **live webcam** option reads the camera of the computer that runs Streamlit, so run the app on your own laptop to use it.
+**Live webcam:** keep *Sample images* as the input source, open the *Colour Detection* or *YOLO Detection* page, go to the **Video and webcam** tab and switch on **Start live webcam**. It reads the camera of the computer that runs Streamlit, so run the app on your own laptop to use it. The *Webcam* input source is different: it takes one photo through the browser.
 
 ### Command-line demos (figures for the report)
 Generate the Part 1 figures (colour processing) in `outputs/part1`:
@@ -370,6 +372,7 @@ What the tests cover:
 | `test_tracking.py`, `test_metrics.py` | Kalman tracker, Hungarian assignment, IoU, precision / recall, CLEAR-MOT |
 | `test_phase3.py` | Line counter, time per stage, noise filters, real-photo IoU and confusion |
 | `test_phase4.py` | Settings come from `config.py`; invalid or tiny uploads, a missing camera, a camera that sends nothing, empty detections and broken label files give a clear message instead of a crash |
+| `test_fixes.py` | Every hue belongs to exactly one colour, cyan and pink are detected, saved settings load again and a bad settings file gives a clear message, ByteTrack keeps low-confidence boxes only for objects it already knows |
 
 ### Settings and logging
 - Every setting (HSV ranges, minimum area, YOLO confidence and input size, upload limits, camera index and timeout, team details) is in `config.py`. Change it there and the app, the detectors and the demo scripts all use the new value.
@@ -414,8 +417,8 @@ What the tests cover:
 
 | Document | Use it for |
 |---|---|
-| [`docs/report/Project_Report.pdf`](docs/report/Project_Report.pdf) | **The project report** to submit (print-ready A4, 17 pages). Source: `project_report.md`; rebuild with `python docs/report/build_report.py` (needs `markdown`, `pypdf` and Node Playwright) |
-| [`docs/viva_guide.pdf`](docs/viva_guide.pdf) | **Start here.** Everything in one file (30 pages): concepts, results, formulas, 90 questions with answers, demo script, checklist, plus the ten tough questions and the five advanced parts as appendices |
+| [`docs/report/Project_Report.pdf`](docs/report/Project_Report.pdf) | **The project report** to submit (print-ready A4, 18 pages). Source: `project_report.md`; rebuild with `python docs/report/build_report.py` (needs `markdown`, `pypdf` and Node Playwright) |
+| [`docs/viva_guide.pdf`](docs/viva_guide.pdf) | **Start here.** Everything in one file (31 pages): concepts, results, formulas, 90 questions with answers, demo script, checklist, plus the ten tough questions and the five advanced parts as appendices |
 | [`docs/advanced_parts.md`](docs/advanced_parts.md) | The five most advanced parts, with code, worked examples and limits |
 | [`docs/tough_viva_questions.md`](docs/tough_viva_questions.md) | Ten hard questions an examiner may ask about our results, with follow-ups |
 | [`docs/dip_concepts.md`](docs/dip_concepts.md) | Every DIP concept in simple words |

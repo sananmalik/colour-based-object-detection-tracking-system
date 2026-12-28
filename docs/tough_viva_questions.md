@@ -15,7 +15,7 @@ The basic questions are in [`viva_guide.md`](viva_guide.md) (90 questions) and [
 
 **Answer:** The training and test images are different images: training uses seeds 20000 and up, testing uses seeds 100, 1100 and 2100. So it is not the *same* data. But it is the *same distribution*: the same generator, shapes, sizes and backgrounds. So F1 = 1.00 shows that the network learned this task. It does **not** show real-world accuracy. We say this in the README and the report. The honest real-world test is the hand-labelled photos, and we have labelled only one so far, so we call those numbers indicative.
 
-The fine-tuned model is also not perfect everywhere: low light 0.57 and colour cast 0.70, and in tracking it misses more partly hidden objects than colour thresholding (351 against 136 misses).
+The fine-tuned model is also not perfect everywhere: low light 0.57 and colour cast 0.71, and in tracking it misses more partly hidden objects than colour thresholding (351 against 136 misses with the Kalman tracker, 266 with ByteTrack).
 
 **Follow-up:** *"How would you test it properly?"* Label 30 or more real photos taken in different places and lighting, and never use them for training or tuning. Report precision, recall and IoU on them, with a confusion matrix. `annotate.py` and Table 7 already do this; we only need more photos.
 
@@ -49,7 +49,7 @@ The numbers match this: misses fell from 351 to 258, false positives rose from 4
 
 With the classical detector, which rarely misses, skipping frames *lowers* MOTA (0.87 → 0.85). So the effect depends on the detector.
 
-**Follow-up:** *"So should you show predicted boxes on every frame?"* Yes, it would probably help this detector: draw coasting tracks for 1–2 frames even when detection runs. That is a cheap change worth testing.
+**Follow-up:** *"So should you show predicted boxes on every frame?"* Yes, it would probably help this detector: draw coasting tracks for 1–2 frames even when detection runs. That is a cheap change worth testing. ByteTrack solves the same problem in another way: it uses the low-confidence boxes of half-hidden objects, which cuts the misses to 266 and gives the highest MOTA (0.89), but with 35 ID switches.
 
 ---
 
@@ -63,7 +63,7 @@ With the classical detector, which rarely misses, skipping frames *lowers* MOTA 
 
 Precision = TP / predictions and recall = TP / real objects. With equal denominators, precision = recall.
 
-The 0.56 matches Table 5: HSV naming is correct for only **57 %** of objects in low light. So the problem is the **K-Means colour naming**, not the detector. With CIELAB naming, low-light naming rises to 94 %.
+The 0.57 matches Table 5: HSV naming is correct for only **57 %** of objects in low light. So the problem is the **K-Means colour naming**, not the detector. With CIELAB naming, low-light naming rises to 94 %.
 
 **Follow-up:** *"Why is hue unreliable in the dark?"* See question 8.
 
@@ -93,7 +93,7 @@ Each improvement was designed for one problem. An ablation study shows exactly t
 - NumPy runs each step (matrix product, argmin, bincount) as a separate call and creates a temporary array for each, so data goes through memory several times.
 - Both run 3 attempts with k-means++ starts, so the work is the same; the difference is the implementation.
 
-We already vectorised it: |p − c|² = |p|² − 2 p·c + |c|² turns all distances into one matrix product, and `np.bincount` computes the means without a Python loop. That halved the time. It is still only about 1 % of YOLO's 32 ms per frame.
+We already vectorised it: |p − c|² = |p|² − 2 p·c + |c|² turns all distances into one matrix product, and `np.bincount` computes the means without a Python loop. That halved the time. It is still small next to the network's ≈ 44 ms per frame.
 
 **Answer, k-means++:** K-Means only finds a *local* minimum, so the result depends on the starting centres. With plain random starts, two centres sometimes began in the same colour, and two real colours were merged into one cluster. Our scratch-vs-OpenCV test caught this: one colour was split into two clusters (84 and 116 pixels) while two other colours were merged into one cluster of 400. k-means++ picks each new starting centre with probability ∝ D², the squared distance to the nearest centre so far, so the starts are spread out. Keeping the best of 3 attempts (lowest inertia) gave 0 failures in 200 trials.
 
@@ -132,7 +132,7 @@ Our low-light condition also adds noise with σ = 5. A ±5 change in G or B now 
 
 CIELAB does better here (94 % against 57 %) because it does not divide by a small range: the colour axes a* and b* just get smaller in the dark, and the nearest reference colour stays the same.
 
-**Follow-up:** *"Then why is CIELAB worse in bright light (59 % against 81 %)?"*
+**Follow-up:** *"Then why is CIELAB worse in bright light (59 % against 86 %)?"*
 - Our bright-light condition is ×1.5 + 50. Adding 50 to every channel raises max but not max − min, so S drops: the colours are washed out.
 - In LAB, washed-out colours move towards the white reference, so the nearest reference becomes "white" or "gray".
 - In HSV, the hue survives as long as no channel clips at 255, so the hue rules still name the colour.
@@ -160,7 +160,7 @@ The confusion matrix agrees: for every classical method the most common colour e
 **Answer:** It depends on the size of the difference.
 - Each run has 40 scenes, about 220 objects per condition, and the 3 runs use different seeds. The standard deviation between runs is at most 0.05, and usually 0.01–0.02.
 - **Large differences are clearly real:** low light 0.32 against 1.00, or clutter 0.36 against 0.67. They are more than 10 standard deviations apart.
-- **Small differences are not significant:** shadow 0.96 (HSV) against 0.97 (HSV improved), or noise 0.96 against 0.97. We do not claim a winner there.
+- **Small differences are not significant:** shadow 0.96 (HSV) against 0.97 (HSV improved), noise 0.96 against 0.97, or bright light 0.86 (HSV) against 0.88 (fine-tuned YOLO). We do not claim a winner there.
 
 A proper test would be a paired comparison over the same scenes, for example a paired t-test or a bootstrap confidence interval on the per-scene F1. We did not run one, and we say so.
 
