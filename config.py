@@ -56,14 +56,19 @@ CAMERA_TIMEOUT_S = 5.0   # give up if the camera sends no frame for this many se
 # (lower, upper) ranges. Red needs TWO ranges because red hue sits at both
 # ends of the hue circle (near 0 and near 179). The S and V minimums reject
 # grayish and very dark pixels, where hue is unreliable.
+# Together the hue ranges cover the whole circle 0-179 without gaps or overlaps.
+# The YOLO pipeline names colours with the same hue ranges (utils.hsv_to_colour_name),
+# so both pipelines always use the same name for the same hue.
 # ===========================================================================
 COLOUR_RANGES = {
     "red":    [((0, 100, 70), (9, 255, 255)), ((170, 100, 70), (179, 255, 255))],
     "orange": [((10, 100, 100), (21, 255, 255))],
     "yellow": [((22, 90, 100), (34, 255, 255))],
     "green":  [((35, 70, 50), (85, 255, 255))],
+    "cyan":   [((86, 90, 60), (94, 255, 255))],
     "blue":   [((95, 100, 50), (128, 255, 255))],
     "purple": [((129, 60, 50), (160, 255, 255))],
+    "pink":   [((161, 60, 80), (169, 255, 255))],
 }
 BLUR_KSIZE = 5       # Gaussian blur kernel before the HSV conversion
 MORPH_KSIZE = 5      # kernel of the opening and closing

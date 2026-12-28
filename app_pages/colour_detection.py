@@ -14,17 +14,62 @@ import streamlit as st
 import classical_detection as cd
 import evaluation as ev
 import ui_components as ui
+from config import BLUR_KSIZE, MIN_AREA, MORPH_KSIZE
 from app_common import download_png, hue_strip, line_settings, results_panel, run_live_webcam, run_video_loop
 from tracking import make_tracker
 from utils import bgr_to_rgb
 
 
 CL_DEFAULTS = {
-    "cl_mode": "Preset colours", "cl_colours": list(cd.COLOUR_RANGES), "cl_smin": 90, "cl_vmin": 60,
-    "cl_hmin": 100, "cl_hmax": 130, "cl_s": (90, 255), "cl_v": (60, 255), "cl_blur": 5, "cl_kernel": 5,
-    "cl_area": 800, "cl_enhance": False, "cl_adaptive": False, "cl_clutter": False, "cl_shapes": True,
-    "cl_tracker": "Kalman filter",
+    "cl_mode": "Preset colours", "cl_colours": list(cd.COLOUR_RANGES),
+    "cl_sv_manual": False, "cl_smin": 90, "cl_vmin": 60,
+    "cl_hmin": 100, "cl_hmax": 130, "cl_s": (90, 255), "cl_v": (60, 255), "cl_blur": BLUR_KSIZE,
+    "cl_kernel": MORPH_KSIZE, "cl_area": MIN_AREA, "cl_enhance": False, "cl_adaptive": False,
+    "cl_clutter": False, "cl_shapes": True, "cl_tracker": "Kalman filter",
 }
+# Allowed values of the settings, used by the widgets' ranges and to check a loaded settings file
+CL_LIMITS = {"cl_smin": (0, 255), "cl_vmin": (0, 255), "cl_hmin": (0, 179), "cl_hmax": (0, 179), "cl_s": (0, 255),
+             "cl_v": (0, 255), "cl_blur": (1, 15), "cl_kernel": (1, 21), "cl_area": (50, 10000)}
+CL_CHOICES = {"cl_mode": ["Preset colours", "Custom HSV range"], "cl_colours": list(cd.COLOUR_RANGES),
+              "cl_tracker": ["Kalman filter", "Centroid (original)"]}
+
+
+def _valid_setting(key: str, value: object) -> bool:
+    """True if `value` has the right type and range for the setting `key`."""
+    def number(v: object) -> bool:
+        """Whole number inside the limits of this setting (True / False do not count as numbers)."""
+        lo, hi = CL_LIMITS[key]
+        return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+    default = CL_DEFAULTS[key]
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, tuple):  # a range slider: [low, high]
+        return isinstance(value, list) and len(value) == 2 and all(number(v) for v in value) and value[0] <= value[1]
+    if isinstance(default, list):
+        return isinstance(value, list) and all(v in CL_CHOICES[key] for v in value)
+    if key in CL_CHOICES:
+        return value in CL_CHOICES[key]
+    return number(value) and (key not in ("cl_blur", "cl_kernel") or value % 2 == 1)  # kernels are odd
+
+
+def parse_settings(data: bytes) -> dict:
+    """Read a saved settings file. Raises ValueError with a clear message if it cannot be used."""
+    try:
+        values = json.loads(data)
+    except ValueError:
+        raise ValueError("This file is not valid JSON.") from None
+    if not isinstance(values, dict):
+        raise ValueError("This file does not contain detection settings.")
+    values = {k: v for k, v in values.items() if k in CL_DEFAULTS}
+    if not values:
+        raise ValueError("This file does not contain detection settings.")
+    wrong = [k for k, v in values.items() if not _valid_setting(k, v)]
+    if wrong:
+        raise ValueError(f"Invalid value for: {', '.join(wrong)}.")
+    if "cl_smin" in values or "cl_vmin" in values:  # files saved before this switch existed always used the sliders
+        values.setdefault("cl_sv_manual", True)
+    return values
 
 
 def apply_settings(values: dict) -> None:
@@ -62,8 +107,14 @@ def classical_settings() -> dict:
                                key="cl_mode")
         if cfg["mode"] == "Preset colours":
             cfg["colours"] = st.multiselect("Colours to detect", list(cd.COLOUR_RANGES), key="cl_colours")
-            cfg["s_min"] = st.slider("Minimum saturation (S)", 0, 255, help="Rejects grayish pixels.", key="cl_smin")
-            cfg["v_min"] = st.slider("Minimum value (V)", 0, 255, help="Rejects dark pixels.", key="cl_vmin")
+            manual = st.checkbox("Set S and V minimums by hand", key="cl_sv_manual",
+                                 help="Off: every colour uses its own minimums from config.py. "
+                                      "On: the two sliders apply to all colours.")
+            s_min = st.slider("Minimum saturation (S)", 0, 255, help="Rejects grayish pixels.", key="cl_smin",
+                              disabled=not manual)
+            v_min = st.slider("Minimum value (V)", 0, 255, help="Rejects dark pixels.", key="cl_vmin",
+                              disabled=not manual)
+            cfg["s_min"], cfg["v_min"] = (s_min, v_min) if manual else (None, None)
         else:
             h_min = st.slider("Hue minimum", 0, 179, key="cl_hmin")
             h_max = st.slider("Hue maximum", 0, 179, key="cl_hmax")
@@ -98,10 +149,10 @@ def classical_settings() -> dict:
         up = st.file_uploader("Load settings", type=["json"], key="preset_up")
         if up is not None:
             try:
-                values = json.loads(up.getvalue())
+                values = parse_settings(up.getvalue())
                 st.button("Apply loaded settings", on_click=apply_settings, args=(values,), key="preset_apply")
-            except ValueError:
-                st.error("This file is not valid JSON.")
+            except ValueError as e:
+                st.error(str(e))
     return cfg
 
 
@@ -193,8 +244,8 @@ def render(inp: dict) -> None:
             download_png(annotated, "colour_detection.png", "dl_cl")
         with right:
             if not dets:
-                ui.note("No objects found. Try lower S min and V min, switch on adaptive thresholds, or reduce the "
-                        "minimum area in the sidebar.")
+                ui.note("No objects found. Set lower S and V minimums by hand, switch on adaptive thresholds, or "
+                        "reduce the minimum area in the sidebar.")
             results_panel(dets, ms, "classical", stages)
 
     with tab_pick:

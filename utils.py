@@ -22,8 +22,8 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from config import (CAMERA_INDEX, CAMERA_TIMEOUT_S, LOG_FORMAT, LOG_LEVEL, MIN_IMAGE_SIDE,  # noqa: F401
-                    OUTPUT_DIR, PROJECT_ROOT, SAMPLE_DIR)
+from config import (CAMERA_INDEX, CAMERA_TIMEOUT_S, COLOUR_RANGES, LOG_FORMAT, LOG_LEVEL,  # noqa: F401
+                    MIN_IMAGE_SIDE, OUTPUT_DIR, PROJECT_ROOT, SAMPLE_DIR)
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +87,9 @@ def bgr_to_rgb(img: np.ndarray) -> np.ndarray:
 
 
 def resize_keep_aspect(img: np.ndarray, max_side: int | None = 800) -> np.ndarray:
-    """Downscale so the longest side is <= max_side (keeps aspect ratio)."""
+    """Downscale so the longest side is <= max_side (keeps aspect ratio); None = keep the size."""
+    if max_side is None:
+        return img
     h, w = img.shape[:2]
     scale = max_side / max(h, w)
     if scale >= 1.0:
@@ -288,28 +290,18 @@ def hsv_to_colour_name(h: float, s: float, v: float) -> str:
     """Name a single HSV colour (OpenCV ranges: H 0-179, S/V 0-255).
 
     Achromatic colours are decided first from S and V (hue is meaningless
-    when saturation is low), then the hue angle picks the colour family.
+    when saturation is low), then the hue ranges of config.COLOUR_RANGES pick
+    the colour family, so the names match the classical detector. Dark orange
+    is called brown.
     """
     h, s, v = float(h), float(s), float(v)
     if v < 50:
         return "black"
     if s < 40:
         return "white" if v > 190 else "gray"
-    if h < 10 or h >= 170:
-        return "red"
-    if h < 22:
-        return "orange" if v >= 140 else "brown"
-    if h < 35:
-        return "yellow"
-    if h < 85:
-        return "green"
-    if h < 100:
-        return "cyan"
-    if h < 130:
-        return "blue"
-    if h < 150:
-        return "purple"
-    return "pink"
+    name = next((colour for colour, ranges in COLOUR_RANGES.items()
+                 if any(lo[0] <= int(h) <= up[0] for lo, up in ranges)), "unknown")
+    return "brown" if name == "orange" and v < 140 else name
 
 
 def bgr_to_colour_name(bgr: tuple | np.ndarray, method: str = "hsv") -> str:

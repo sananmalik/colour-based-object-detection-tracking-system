@@ -24,8 +24,10 @@ frame → Gaussian blur → HSV → inRange mask → opening → closing → con
 | orange | 10–21 |
 | yellow | 22–34 |
 | green | 35–85 |
+| cyan | 86–94 |
 | blue | 95–128 |
 | purple | 129–160 |
+| pink | 161–169 |
 
 - **Why blur first?** Single noisy pixels would pass the threshold and create tiny false blobs.
 

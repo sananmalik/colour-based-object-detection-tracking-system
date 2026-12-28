@@ -943,14 +943,15 @@ def run_fps(n_frames: int = 60, include_yolo: bool = True, repeats: int = 5) -> 
 
     from tracking import KalmanTracker
     tracker, ktracker = cd.CentroidTracker(), KalmanTracker()
+    six = list(SCENE_COLOURS)
     tests = {
         "Classical: 1 colour": loop(lambda f: cd.detect_colours(f, colours=["red"])),
-        "Classical: 6 colours": loop(lambda f: cd.detect_colours(f)),
-        "Classical: 6 colours + tracking + drawing": loop(lambda f: cd.process_frame(f, tracker)),
-        "Classical: + Kalman tracking + drawing": loop(lambda f: cd.process_frame(f, ktracker)),
-        "Classical: + enhancement": loop(lambda f: cd.detect_colours(enhance_for_detection(f))),
+        "Classical: 6 colours": loop(lambda f: cd.detect_colours(f, colours=six)),
+        "Classical: 6 colours + tracking + drawing": loop(lambda f: cd.process_frame(f, tracker, colours=six)),
+        "Classical: + Kalman tracking + drawing": loop(lambda f: cd.process_frame(f, ktracker, colours=six)),
+        "Classical: + enhancement": loop(lambda f: cd.detect_colours(enhance_for_detection(f), colours=six)),
         "Classical: improved (adaptive + clutter filter)": loop(
-            lambda f: cd.detect_colours(f, adaptive=True, clutter_filter=True)),
+            lambda f: cd.detect_colours(f, colours=six, adaptive=True, clutter_filter=True)),
     }
     if include_yolo:
         from yolo_detection import DEFAULT_MODEL, FrameSkipper, export_onnx

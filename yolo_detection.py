@@ -41,6 +41,7 @@ from utils import (DRAW_COLOURS, FPSCounter, ThreadedCapture, bgr_to_colour_name
                    setup_logging)
 
 log = logging.getLogger(__name__)
+TRACK_LOW_CONF = 0.1  # track_low_thresh in Ultralytics' bytetrack.yaml
 MODELS = {"YOLO11n (COCO, 80 classes)": DEFAULT_MODEL, "YOLO11n fine-tuned on shapes": str(CUSTOM_MODEL)}
 
 
@@ -192,6 +193,7 @@ class YOLODetector:
         self.imgsz = imgsz
         self.naming = naming
         self.class_names = self.model.names  # {0: 'person', 1: 'bicycle', ...}
+        self._confirmed: set[int] = set()    # track ids that were seen with conf >= self.conf
 
     def _to_dets(self, res: object, img_bgr: np.ndarray, with_colour: bool, k: int,
                  timings: dict | None = None) -> list[dict]:
@@ -240,15 +242,20 @@ class YOLODetector:
         ByteTrack predicts every track with a Kalman filter and associates boxes
         by IoU in two rounds: first the confident detections, then the
         LOW-confidence ones, which recovers objects that are partly hidden.
+        So the network must also return boxes below self.conf. Such a box is
+        only kept if its track was seen before with conf >= self.conf.
         Call it on consecutive video frames; each detection gets "track_id".
         Call reset_tracker() before a new video.
         """
-        res = self.model.track(img_bgr, conf=min(self.conf, 0.25), imgsz=self.imgsz, device="cpu",
+        res = self.model.track(img_bgr, conf=min(self.conf, TRACK_LOW_CONF), imgsz=self.imgsz, device="cpu",
                                classes=classes, persist=True, tracker=tracker, verbose=False)[0]
-        return [d for d in self._to_dets(res, img_bgr, with_colour, k) if d["conf"] >= self.conf]
+        dets = self._to_dets(res, img_bgr, with_colour, k)
+        self._confirmed |= {d["track_id"] for d in dets if "track_id" in d and d["conf"] >= self.conf}
+        return [d for d in dets if d["conf"] >= self.conf or d.get("track_id") in self._confirmed]
 
     def reset_tracker(self) -> None:
         """Forget all ByteTrack tracks (start of a new video)."""
+        self._confirmed = set()
         predictor = getattr(self.model, "predictor", None)
         if predictor is not None and getattr(predictor, "trackers", None):
             for t in predictor.trackers:

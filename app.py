@@ -40,6 +40,15 @@ st.set_page_config(page_title="Colour Detection and Tracking", page_icon=None, l
 ui.inject_css()
 
 
+@st.cache_resource(show_spinner=False)
+def sample_video_path() -> str:
+    """The synthetic test video, written once per server start (not on every click)."""
+    return str(make_test_video())
+
+
+header_area = st.container()  # filled below, after the input is loaded
+camera_area = st.container()  # the webcam snapshot is shown here at full width, not in the narrow sidebar
+
 st.sidebar.markdown('<div class="sb-title">Colour Detection and Tracking</div>'
                     f'<div class="sb-sub">{COURSE} &middot; {CLASS_NAME}</div>', unsafe_allow_html=True)
 ui.sidebar_label("Navigation")
@@ -58,9 +67,9 @@ with st.sidebar.expander("Input source", expanded=True):
     elif source == "Upload image":
         upload = st.file_uploader("Upload image", type=IMAGE_TYPES, help=f"At most {MAX_IMAGE_MB} MB.")
     elif source == "Webcam":
-        st.caption("Take a snapshot with the browser camera. Live processing is available on the "
-                   "Colour Detection and YOLO Detection pages.")
-        shot = st.camera_input("Webcam snapshot", label_visibility="collapsed")
+        st.caption("Take a photo with the camera in the main area. For live detection, choose Sample images here, "
+                   "then open Video and webcam on the Colour Detection or YOLO Detection page.")
+        shot = camera_area.camera_input("Webcam snapshot", label_visibility="collapsed") if page != "About" else None
     else:
         video_upload = st.file_uploader("Upload video", type=VIDEO_TYPES, help=f"At most {MAX_VIDEO_MB} MB.")
 
@@ -111,10 +120,11 @@ elif source == "Video":
         if video_upload is not None:
             # only the extension of the uploaded name is used, so the name cannot point to another folder
             tmp = Path(tempfile.gettempdir()) / f"upload_{video_upload.file_id}{Path(video_upload.name).suffix.lower()}"
-            tmp.write_bytes(video_upload.getvalue())
+            if not tmp.exists() or tmp.stat().st_size != video_upload.size:  # not again on every click
+                tmp.write_bytes(video_upload.getvalue())
             video_path = str(tmp)
         else:
-            video_path = str(make_test_video())
+            video_path = sample_video_path()
         cap = cv2.VideoCapture(video_path)
         ok, first = cap.read()
         cap.release()
@@ -131,19 +141,23 @@ if img is not None and condition != "normal":
 # ===========================================================================
 # Header
 # ===========================================================================
-if page == "Home":
-    ui.hero(PROJECT_TITLE, SUBTITLE,
-            f"{', '.join(n for n, _ in TEAM)}  |  {CLASS_NAME}  |  {COURSE}  |  Instructor: {INSTRUCTOR}")
-elif img is not None and page != "About":  # slim bar: which input every result on this page belongs to
-    ui.context_bar(PROJECT_TITLE, [("Input", input_name), ("Size", f"{img.shape[1]} x {img.shape[0]} px"),
-                                   ("Lighting", condition)])
-else:
-    ui.context_bar(PROJECT_TITLE, [])
+with header_area:
+    if page == "Home":
+        ui.hero(PROJECT_TITLE, SUBTITLE,
+                f"{', '.join(n for n, _ in TEAM)}  |  {CLASS_NAME}  |  {COURSE}  |  Instructor: {INSTRUCTOR}")
+    elif img is not None and page != "About":  # slim bar: which input every result on this page belongs to
+        ui.context_bar(PROJECT_TITLE, [("Input", input_name), ("Size", f"{img.shape[1]} x {img.shape[0]} px"),
+                                       ("Lighting", condition)])
+    else:
+        ui.context_bar(PROJECT_TITLE, [])
 
 if img is None and page != "About":
     ui.page_header(page, "No input image is selected.")
-    ui.info_card("Select an input", "Choose a sample image, upload an image or take a webcam snapshot in the "
-                 "<b>Input source</b> section of the sidebar.")
+    if source == "Webcam":
+        ui.info_card("Take a photo", "Allow the camera in the browser and press <b>Take Photo</b> above.")
+    else:
+        ui.info_card("Select an input", "Choose a sample image, upload an image or use the webcam in the "
+                     "<b>Input source</b> section of the sidebar.")
     st.stop()
 
 input_caption = f"{img.shape[1]} x {img.shape[0]} px" if img is not None else ""

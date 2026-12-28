@@ -12,6 +12,7 @@ import numpy as np
 import streamlit as st
 
 import ui_components as ui
+from config import KMEANS_K, YOLO_CONF, YOLO_IMGSZ
 from app_common import (Process, download_png, get_yolo, results_panel, run_live_webcam, run_video_loop, yolo_available,
                         yolo_detect_cached, line_settings)
 from tracking import make_tracker
@@ -35,9 +36,9 @@ def render(inp: dict) -> None:
     with st.sidebar.expander("Model settings", expanded=True):
         model_name = st.selectbox("Model", list(models), help="The fine-tuned model detects the four shapes "
                                   "(circle, square, rectangle, triangle); train it with train_custom_yolo.py.")
-        conf = st.slider("Confidence threshold", 0.05, 0.95, 0.35, 0.05)
-        imgsz = st.select_slider("Input size (px)", [320, 416, 512, 640], 640, help="Smaller is faster.")
-        k = st.slider("K-Means clusters (k)", 2, 6, 3)
+        conf = st.slider("Confidence threshold", 0.05, 0.95, YOLO_CONF, 0.05)
+        imgsz = st.select_slider("Input size (px)", [320, 416, 512, 640], YOLO_IMGSZ, help="Smaller is faster.")
+        k = st.slider("K-Means clusters (k)", 2, 6, KMEANS_K)
         naming = st.radio("Colour naming", ["HSV rules", "CIELAB distance"], horizontal=True,
                           help="CIELAB names stay correct under shadow and low light more often.")
         use_onnx = st.checkbox("Use ONNX Runtime", help="Exports the model to ONNX once and runs it with ONNX "
