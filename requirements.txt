@@ -10,4 +10,4 @@ ultralytics>=8.1          # YOLO11 (Part 2B) - installs PyTorch (CPU build is fi
 pandas>=2.0               # results tables (Part 3)
 lap>=0.5                  # Hungarian assignment for the Kalman tracker (greedy fallback if missing)
 onnx>=1.15                # ONNX export of YOLO11 (optional speed-up)
-onnxruntime>=1.17         # runs the exported ONNX model
+onnxruntime>=1.32.0         # runs the exported ONNX model
