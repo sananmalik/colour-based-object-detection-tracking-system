@@ -116,3 +116,35 @@ def test_broken_label_files_are_skipped(tmp_path, monkeypatch, caplog):
         photos = ev.load_labelled_photos()
     assert [name for name, _, _ in photos] == ["good.png"]
     assert "broken.json" in caplog.text and "no_objects_key.json" in caplog.text and "gone.png" in caplog.text
+
+
+def test_resize_rejects_invalid_limits():
+    img = np.zeros((40, 60, 3), np.uint8)
+    for limit in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="positive integer"):
+            from utils import resize_keep_aspect
+            resize_keep_aspect(img, limit)
+
+
+def test_resize_rejects_empty_or_invalid_arrays():
+    from utils import resize_keep_aspect
+    with pytest.raises(ValueError, match="non-empty"):
+        resize_keep_aspect(np.empty((0, 10, 3), np.uint8))
+    with pytest.raises(ValueError, match="non-empty"):
+        resize_keep_aspect(None)
+
+
+def test_save_image_creates_parent_directory_and_round_trips(tmp_path):
+    from utils import load_image, save_image
+    image = make_test_image(320, 240)
+    target = tmp_path / "nested" / "saved.png"
+    assert save_image(image, target) == target
+    restored = load_image(target, max_side=None)
+    assert np.array_equal(restored, image)
+
+
+def test_save_image_reports_write_failure(tmp_path, monkeypatch):
+    from utils import save_image
+    monkeypatch.setattr(cv2, "imwrite", lambda *args, **kwargs: False)
+    with pytest.raises(OSError, match="Could not write image"):
+        save_image(np.zeros((10, 10, 3), np.uint8), tmp_path / "bad.png")
