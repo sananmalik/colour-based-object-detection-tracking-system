@@ -363,6 +363,10 @@ The repository includes technical and academic documentation:
 
 ---
 
+## Contributing
+
+Contributions are welcome. Please read the [contribution guidelines](CONTRIBUTING.md) for development setup, testing, and pull-request expectations.
+
 ## Limitations
 
 - Classical colour thresholding can be affected by strong illumination changes, colour overlap, and complex backgrounds.
