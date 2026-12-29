@@ -1,0 +1,4 @@
+# Development and test tools. Install after requirements.txt.
+-r requirements.txt
+pytest>=8.0
+flake8>=7.0
