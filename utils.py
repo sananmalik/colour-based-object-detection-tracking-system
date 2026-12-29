@@ -67,7 +67,8 @@ def save_image(img_bgr: np.ndarray, path: str | Path) -> Path:
     """Save a BGR image, creating the parent folder if needed."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(path), img_bgr)
+    if not cv2.imwrite(str(path), img_bgr):
+        raise OSError(f"Could not write image to: {path}")
     return path
 
 
@@ -88,9 +89,15 @@ def bgr_to_rgb(img: np.ndarray) -> np.ndarray:
 
 def resize_keep_aspect(img: np.ndarray, max_side: int | None = 800) -> np.ndarray:
     """Downscale so the longest side is <= max_side (keeps aspect ratio); None = keep the size."""
+    if not isinstance(img, np.ndarray) or img.size == 0 or img.ndim not in (2, 3):
+        raise ValueError("img must be a non-empty grayscale or colour image array.")
     if max_side is None:
         return img
+    if isinstance(max_side, bool) or not isinstance(max_side, (int, np.integer)) or max_side <= 0:
+        raise ValueError("max_side must be a positive integer or None.")
     h, w = img.shape[:2]
+    if h <= 0 or w <= 0:
+        raise ValueError("img must have positive width and height.")
     scale = max_side / max(h, w)
     if scale >= 1.0:
         return img
