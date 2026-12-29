@@ -148,3 +148,14 @@ def test_save_image_reports_write_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(cv2, "imwrite", lambda *args, **kwargs: False)
     with pytest.raises(OSError, match="Could not write image"):
         save_image(np.zeros((10, 10, 3), np.uint8), tmp_path / "bad.png")
+
+
+def test_png_export_round_trips_grayscale_and_colour_images():
+    from utils import image_to_png_bytes
+    colour = make_test_image(160, 120)
+    restored_colour = cv2.imdecode(np.frombuffer(image_to_png_bytes(colour), np.uint8), cv2.IMREAD_COLOR)
+    assert np.array_equal(restored_colour, colour)
+
+    gray = np.arange(100, dtype=np.uint8).reshape(10, 10)
+    restored_gray = cv2.imdecode(np.frombuffer(image_to_png_bytes(gray), np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert np.array_equal(restored_gray, gray)
