@@ -138,10 +138,11 @@ The colour-processing module provides preprocessing and enhancement operations t
 | OpenCV | Image processing, colour conversion, morphology, and contours |
 | NumPy | Array processing and from-scratch algorithms |
 | Ultralytics YOLO11n | Deep-learning object detection |
-| scikit-learn | Supporting machine-learning utilities |
+| Matplotlib | Static figures and plots |
+| Pandas | Evaluation tables and CSV data |
+| lap | Linear assignment for object tracking |
 | Streamlit | Interactive web application |
 | Plotly | Interactive charts and visualisation |
-| SciPy | Hungarian assignment and numerical utilities |
 | pytest | Automated testing |
 | GitHub Actions | Continuous integration |
 
@@ -308,7 +309,7 @@ Runs the synthetic-scene evaluation and generates result tables, CSV files, and 
 pytest
 ```
 
-The repository also includes GitHub Actions CI for automated linting and testing.
+The repository also includes GitHub Actions CI for automated linting and testing on Python 3.10 and 3.12. YOLO-dependent tests are skipped in the lightweight CI environment because PyTorch is not installed there.
 
 ---
 
@@ -358,6 +359,7 @@ The repository includes technical and academic documentation:
 | [Tough viva questions](docs/tough_viva_questions.md) | Challenging technical questions |
 | [Presentation outline](docs/presentation_outline.md) | Suggested presentation structure |
 | [Report structure](docs/report_structure.md) | Project report structure |
+| [Full project report (PDF)](docs/report/Project_Report.pdf) | Complete written project report |
 
 ---
 
